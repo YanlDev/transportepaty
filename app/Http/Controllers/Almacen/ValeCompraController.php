@@ -23,6 +23,7 @@ use App\Models\OrdenTrabajo;
 use App\Models\PagoCompra;
 use App\Models\Proveedor;
 use App\Models\UbicacionAlmacen;
+use App\Models\User;
 use App\Models\ValeCompra;
 use App\Models\Vehiculo;
 use App\Rules\FechaDelAlmacen;
@@ -145,14 +146,12 @@ class ValeCompraController extends Controller
             ]);
 
             $this->guardarLineas($vale, $request);
+            $this->aprobarSiLoPideQuienAprueba($vale, $request->user());
 
             return $vale;
         });
 
-        $this->alertas->pedidoPorAprobar($vale, $request->user());
-
-        return to_route('almacen.compras.show', $vale)
-            ->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} pedido: queda por aprobar."]);
+        return $this->despuesDeGuardar($vale->refresh(), $request, 'pedido');
     }
 
     public function show(Request $request, ValeCompra $vale, CodigoQr $qr): Response
@@ -334,12 +333,60 @@ class ValeCompraController extends Controller
                 ->whereIn('id', array_map(intval(...), $request->validated('quitar_cotizaciones') ?? []))
                 ->each(fn (Media $archivo) => $archivo->delete());
             $this->guardarLineas($vale, $request);
+            $this->aprobarSiLoPideQuienAprueba($vale, $request->user());
         });
 
-        $this->alertas->pedidoPorAprobar($vale->refresh(), $request->user());
+        return $this->despuesDeGuardar($vale->refresh(), $request, 'corregido');
+    }
 
-        return to_route('almacen.compras.show', $vale)
-            ->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} corregido: vuelve a aprobación."]);
+    /**
+     * Quien aprueba las compras no espera a nadie para las suyas: el pedido
+     * nace aprobado y firmado. El de los demás queda por aprobar.
+     */
+    private function aprobarSiLoPideQuienAprueba(ValeCompra $vale, ?User $quien): void
+    {
+        if ($quien?->checkPermissionTo(Permiso::ComprasAprobar)) {
+            $this->darPorAprobado($vale, $quien);
+        }
+    }
+
+    /**
+     * Aprueba y firma el pedido. Va dentro de una transacción de quien llama.
+     */
+    private function darPorAprobado(ValeCompra $vale, User $quien): void
+    {
+        $vale->update([
+            'estado' => EstadoValeCompra::Aprobado,
+            'aprobado_por' => $quien->id,
+            'aprobado_at' => now()->startOfSecond(),
+            // Un pedido aprobado vale hasta que se use o se anule.
+            'vence_el' => null,
+        ]);
+
+        $this->firma->firmar($vale);
+
+        // Una emergencia ya instalada en la unidad entra y sale sola.
+        $this->recepcion->directoALaUnidad($vale->refresh(), $quien);
+    }
+
+    /**
+     * El aviso y el mensaje según cómo quedó el pedido al guardarlo: ya
+     * aprobado (lo pidió quien aprueba) o esperando a gerencia.
+     */
+    private function despuesDeGuardar(ValeCompra $vale, Request $request, string $hecho): RedirectResponse
+    {
+        $aprobado = $vale->estado === EstadoValeCompra::Aprobado;
+
+        $aprobado
+            ? $this->alertas->pedidoResuelto($vale, $request->user())
+            : $this->alertas->pedidoPorAprobar($vale, $request->user());
+
+        return to_route('almacen.compras.show', $vale)->with('toast', [
+            'type' => 'success',
+            'message' => $aprobado
+                ? "{$vale->numero()} {$hecho} y aprobado: ya se puede pagar y comprar."
+                : ($hecho === 'pedido' ? "{$vale->numero()} pedido: queda por aprobar." : "{$vale->numero()} corregido: vuelve a aprobación."),
+        ]);
     }
 
     /**
@@ -358,20 +405,7 @@ class ValeCompraController extends Controller
             throw ValidationException::withMessages(['firma' => 'El pedido no tiene cotización ni sustento del precio: pide que lo completen antes de aprobarlo.']);
         }
 
-        DB::transaction(function () use ($request, $vale): void {
-            $vale->update([
-                'estado' => EstadoValeCompra::Aprobado,
-                'aprobado_por' => $request->user()?->id,
-                'aprobado_at' => now()->startOfSecond(),
-                // Un pedido aprobado vale hasta que se use o se anule.
-                'vence_el' => null,
-            ]);
-
-            $this->firma->firmar($vale);
-
-            // Una emergencia ya instalada en la unidad entra y sale sola.
-            $this->recepcion->directoALaUnidad($vale->refresh(), $request->user());
-        });
+        DB::transaction(fn () => $this->darPorAprobado($vale, $request->user()));
 
         $this->alertas->pedidoResuelto($vale, $request->user());
 

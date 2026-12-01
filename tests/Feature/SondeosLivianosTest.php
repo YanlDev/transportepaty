@@ -103,14 +103,14 @@ it('sends the tablero and its firma together on a full visit', function (): void
             ->has('firmaTablero'));
 });
 
-it('does not rebuild the dashboard resumen when the poll only asks for pendientes', function (): void {
+it('does not rebuild the dashboard resumen when only the month selector is asked for', function (): void {
     $admin = actorConRol('admin');
     $resumen = spy(ResumenTablero::class);
 
-    $respuesta = recargaParcial($admin, route('dashboard'), 'dashboard', ['pendientes'])
+    $respuesta = recargaParcial($admin, route('dashboard'), 'dashboard', ['rango'])
         ->assertSuccessful();
 
-    expect($respuesta->json('props'))->toHaveKey('pendientes')->not->toHaveKey('resumen');
+    expect($respuesta->json('props'))->toHaveKey('rango')->not->toHaveKey('resumen');
 
     $resumen->shouldNotHaveReceived('paraElRango');
     $resumen->shouldNotHaveReceived('metaConcentrado');

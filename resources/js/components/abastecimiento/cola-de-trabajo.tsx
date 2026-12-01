@@ -2,7 +2,7 @@ import { CircleCheck } from 'lucide-react';
 import { galones } from '@/components/abastecimiento/barra-combustible';
 import { Placa } from '@/components/placa';
 import { Button } from '@/components/ui/button';
-import { formatearFecha } from '@/lib/format';
+import { diasDesde, formatearFecha } from '@/lib/format';
 import type {
     CombustibleDelTicket,
     VueltaAbastecimiento,
@@ -17,16 +17,6 @@ export type VoucherPendiente = {
     /** Días desde que se autorizó. */
     dias: number;
 };
-
-/** Días enteros desde una fecha `Y-m-d` hasta hoy, en la hora del navegador. */
-function diasDesde(fecha: string): number {
-    const [anio, mes, dia] = fecha.split('-').map(Number);
-    const hoy = new Date();
-    const desde = Date.UTC(anio, mes - 1, dia);
-    const hasta = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-
-    return Math.max(0, Math.round((hasta - desde) / 86_400_000));
-}
 
 /**
  * Todo combustible vigente sin voucher, del que más espera al más reciente:
@@ -46,10 +36,30 @@ export function vouchersPendientes(
                 .map((registro) => ({
                     vuelta,
                     registro,
-                    dias: diasDesde(registro.fecha),
+                    dias: Math.max(0, diasDesde(registro.fecha)),
                 })),
         )
         .sort((a, b) => b.dias - a.dias);
+}
+
+/**
+ * Cuántas cosas hay en la cola: los vouchers que faltan, los tramos sin
+ * tope y las llegadas a base sin km. Es el número de la pestaña.
+ */
+export function cuentaDePendientes(vueltas: VueltaAbastecimiento[]): number {
+    const sinTope = vueltas.reduce(
+        (suma, vuelta) =>
+            suma +
+            vuelta.tramos.filter(
+                (tramo) => tramo.rutas.length > 0 && !tramo.confirmada,
+            ).length,
+        0,
+    );
+    const sinKm = vueltas.filter(
+        (vuelta) => vuelta.llegada_el !== null && vuelta.km_llegada === null,
+    ).length;
+
+    return vouchersPendientes(vueltas).length + sinTope + sinKm;
 }
 
 function hace(dias: number): string {
@@ -57,9 +67,9 @@ function hace(dias: number): string {
 }
 
 /**
- * Lo que hay que hacer en abastecimiento, antes de la tabla: los vouchers
- * que faltan (lo que más se atrasa) y, en una línea cada uno, lo que tiene
- * algún tramo detenido. Con todo al día se dice en una línea y no ocupa más.
+ * Lo que hay que hacer en abastecimiento, en su pestaña «Pendientes»: los
+ * vouchers que faltan (lo que más se atrasa) y, en una línea cada uno, lo que
+ * tiene algún tramo detenido. Con todo al día se dice en una línea.
  */
 export function ColaDeTrabajo({
     vueltas,

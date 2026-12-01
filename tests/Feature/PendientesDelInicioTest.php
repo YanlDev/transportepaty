@@ -12,6 +12,7 @@ use App\Models\RevisionTaller;
 use App\Models\Vehiculo;
 use App\Models\Viaje;
 use App\Models\Vuelta;
+use App\Services\PendientesDelInicio;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
@@ -52,9 +53,7 @@ function ticketMinaPisco(array $atributos = []): Vuelta
  */
 function pendientesDe(string $rol): array
 {
-    $pagina = actingAs(actorConRol($rol))->get(route('dashboard'))->assertOk();
-
-    return collect($pagina->viewData('page')['props']['pendientes'])->keyBy('clave')->all();
+    return collect(app(PendientesDelInicio::class)->para(actorConRol($rol)))->keyBy('clave')->all();
 }
 
 it('shows the workshop what waits for its OK', function (): void {
@@ -70,17 +69,21 @@ it('shows the workshop what waits for its OK', function (): void {
         ->and($pendientes['no_aptos']['cantidad'])->toBe(1);
 });
 
-it('shows fuel what leaves without its fuel, only once the workshop said yes', function (): void {
-    $sinOk = ticketMinaPisco();
+it('shows fuel what leaves without its fuel, reviewed by the workshop or not, except what it found unfit', function (): void {
+    $sinRevisar = ticketMinaPisco();
+    $noApto = ticketMinaPisco();
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $noApto->id]);
     $apto = ticketMinaPisco();
     RevisionTaller::factory()->create(['vuelta_id' => $apto->id]);
 
     $pendientes = pendientesDe('abastecimiento');
+    $textos = collect($pendientes)->pluck('items')->flatten(1)->pluck('texto')->implode(' ');
 
-    expect($pendientes['combustible_ida']['cantidad'])->toBe(1)
-        ->and($pendientes['combustible_ida']['items'][0]['href'])->toContain('ticket='.$apto->id)
+    expect($pendientes['combustible_ida']['cantidad'])->toBe(2)
         ->and($pendientes['combustible_vuelta']['cantidad'])->toBe(0)
-        ->and(collect($pendientes)->pluck('items')->flatten(1)->pluck('texto')->implode(' '))->not->toContain($sinOk->codigo);
+        ->and($textos)->toContain($sinRevisar->codigo)
+        ->and($textos)->toContain($apto->codigo)
+        ->and($textos)->not->toContain($noApto->codigo);
 });
 
 it('shows programming the late departures, the returns to define, the late arrivals and what to settle', function (): void {
@@ -134,10 +137,10 @@ it('shows billing the GR without invoice and the tickets to settle', function ()
         ->and($pendientes['sin_facturar']['href'])->toContain('estado=sin_facturar');
 });
 
-it('keeps the month summary on the same page', function (): void {
+it('opens the dashboard with the month summary and without the list of pendientes', function (): void {
     actingAs(actorConRol('admin'))
         ->get(route('dashboard'))
-        ->assertInertia(fn (Assert $page) => $page->component('dashboard')->has('metaConcentrado')->has('pendientes'));
+        ->assertInertia(fn (Assert $page) => $page->component('dashboard')->has('metaConcentrado')->missing('pendientes'));
 });
 
 it('puts the count of each area next to its menu entry', function (): void {

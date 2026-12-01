@@ -3,10 +3,13 @@
 use App\Enums\EstadoOrdenTrabajo;
 use App\Enums\EstadoVuelta;
 use App\Enums\ResultadoTaller;
+use App\Enums\SentidoTramo;
 use App\Enums\TipoVehiculo;
+use App\Enums\ZonaRuta;
 use App\Models\Abastecimiento;
 use App\Models\LecturaKilometraje;
 use App\Models\OrdenTrabajo;
+use App\Models\ParadaVuelta;
 use App\Models\RevisionTaller;
 use App\Models\RutaVuelta;
 use App\Models\Vehiculo;
@@ -39,6 +42,28 @@ it('lists the tickets waiting for the workshop', function (): void {
             ->where('tickets.0.id', $this->vuelta->id)
             ->where('tickets.0.revision', null)
             ->where('tickets.0.revisable', true));
+});
+
+it('tells the workshop what each ticket carries and where it passes, in short', function (): void {
+    ParadaVuelta::factory()->create([
+        'vuelta_id' => $this->vuelta->id, 'sentido' => SentidoTramo::Ida, 'orden' => 1,
+        'zona_origen' => ZonaRuta::Mina, 'zona_destino' => ZonaRuta::Pisco,
+        'lugar_origen' => 'Car. Juliaca-Puno Km. 11 Hacienda Yungura, Puno', 'lugar_destino' => null,
+    ]);
+    ParadaVuelta::factory()->create([
+        'vuelta_id' => $this->vuelta->id, 'sentido' => SentidoTramo::Ida, 'orden' => 2,
+        'zona_origen' => ZonaRuta::Pisco, 'zona_destino' => ZonaRuta::Lima,
+        'lugar_origen' => null, 'lugar_destino' => null,
+    ]);
+    RutaVuelta::factory()->for($this->vuelta)->create(['sentido' => SentidoTramo::Ida, 'orden' => 1, 'nombre' => 'Concentrado a Pisco']);
+    RutaVuelta::factory()->for($this->vuelta)->create(['sentido' => SentidoTramo::Ida, 'orden' => 2, 'nombre' => 'Metálico al Callao']);
+
+    actingAs(actorConRol('taller'))
+        ->get(route('taller.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('tickets.0.ida', 'Concentrado a Pisco + Metálico al Callao')
+            ->where('tickets.0.vuelta', null)
+            ->where('tickets.0.ruta', ZonaRuta::Mina->label().' → '.ZonaRuta::Pisco->label().' → '.ZonaRuta::Lima->label()));
 });
 
 it('asks when the unit will be ready and why when it is not fit', function (): void {
@@ -79,7 +104,7 @@ it('keeps the history and the last review is the one that counts', function (): 
             ->has('tablero.0.taller_anteriores', 1));
 });
 
-it('does not let fuel be registered without the workshop OK', function (): void {
+it('does not let fuel be registered while the workshop says the unit is unfit', function (): void {
     RutaVuelta::factory()->for($this->vuelta)->create();
     $datos = [
         'vehiculo_id' => $this->tracto->id,
@@ -89,10 +114,6 @@ it('does not let fuel be registered without the workshop OK', function (): void 
         'galones' => 100,
         'precio_galon' => 16.4,
     ];
-
-    actingAs(actorConRol('abastecimiento'))
-        ->post(route('abastecimiento.store'), $datos)
-        ->assertSessionHasErrors('vuelta_id');
 
     RevisionTaller::factory()->noApta()->create(['vuelta_id' => $this->vuelta->id]);
 

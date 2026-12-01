@@ -80,6 +80,15 @@ class AbastecimientoPolicy
         return $user->checkPermissionTo(Permiso::AbastecimientoExcederTope);
     }
 
+    /**
+     * Registrarle gastos a una unidad que taller dio por no apta también es
+     * una excepción.
+     */
+    public function despacharNoApta(User $user): bool
+    {
+        return $user->checkPermissionTo(Permiso::AbastecimientoDespacharNoApta);
+    }
+
     public function configurar(User $user): bool
     {
         return $user->checkPermissionTo(Permiso::AbastecimientoConfigurar);

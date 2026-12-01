@@ -62,6 +62,7 @@ export type Permiso =
     | 'abastecimiento.configurar'
     | 'abastecimiento.viaticos'
     | 'abastecimiento.exceder_tope'
+    | 'abastecimiento.despachar_no_apta'
     | 'abastecimiento.corregir'
     | 'asistencia.ver'
     | 'asistencia.marcar'

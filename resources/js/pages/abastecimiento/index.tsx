@@ -12,6 +12,7 @@ import {
 } from '@/components/abastecimiento/barra-combustible';
 import {
     ColaDeTrabajo,
+    cuentaDePendientes,
     vouchersPendientes,
 } from '@/components/abastecimiento/cola-de-trabajo';
 import {
@@ -28,8 +29,11 @@ import { ViaticosTicket } from '@/components/abastecimiento/viaticos-ticket';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { Placa } from '@/components/placa';
 import { EstadoTallerBadge } from '@/components/taller/estado-taller';
+import { Aviso } from '@/components/ui/aviso';
 import { Button } from '@/components/ui/button';
+import { ChipFiltro } from '@/components/ui/chip-filtro';
 import { Input } from '@/components/ui/input';
+import { Segmentado } from '@/components/ui/segmentado';
 import {
     Sheet,
     SheetContent,
@@ -37,6 +41,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { TablaDatos, Truncado } from '@/components/ui/tabla-datos';
 import {
     Table,
     TableBody,
@@ -57,7 +62,7 @@ import {
     sinRango,
 } from '@/components/vueltas/filtro-salida';
 import { usePermisos } from '@/hooks/use-permisos';
-import { formatearFecha, formatearPlaca } from '@/lib/format';
+import { formatearFecha, formatearPlaca, sinGuion } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
     PuntoRegistro,
@@ -127,8 +132,6 @@ function BarraViaticos({ vuelta }: { vuelta: VueltaAbastecimiento }) {
     );
 }
 
-const sinGuion = (texto: string) => texto.toLowerCase().replace(/-/g, '');
-
 /**
  * Lo que falta en total: el tope de cada tramo menos lo autorizado. null si
  * algún tramo no tiene su tarjeta confirmada (o tiene galones por definir).
@@ -171,7 +174,10 @@ function loQueSigue(
     const tramo = vuelta.tramos.find((opcion) => opcion.sentido === sentido);
 
     if (vuelta.bloqueo_gastos !== null) {
-        return { texto: 'OK de taller', tono: 'detenido' };
+        return {
+            texto: vuelta.aviso_taller !== null ? 'No apta' : 'Cerrado',
+            tono: 'detenido',
+        };
     }
 
     if (vuelta.despachos_pendientes > 0) {
@@ -230,6 +236,69 @@ function salidaDe(vuelta: VueltaAbastecimiento): string {
  * abierto, lo que le toca según la pizarra, lo autorizado y lo que falta.
  * Clic en la fila abre el detalle por punto, desde donde se registra.
  */
+/**
+ * Lo que le falta al ticket en el tramo que se mira: los galones, y debajo
+ * lo que quedó debiendo el otro tramo, los vouchers y el viático.
+ */
+function FaltaDelTramo({
+    vuelta,
+    sentido,
+}: {
+    vuelta: VueltaAbastecimiento;
+    sentido: 'ida' | 'regreso';
+}) {
+    const tramo =
+        vuelta.tramos.find((opcion) => opcion.sentido === sentido) ?? null;
+    // Lo que quedó debiendo el otro tramo (la ida de un ticket que ya viene
+    // de vuelta).
+    const otro = vuelta.tramos.find(
+        (opcion) =>
+            opcion.sentido !== sentido &&
+            opcion.confirmada &&
+            (opcion.falta ?? 0) > 0,
+    );
+
+    return (
+        <>
+            {tramo === null ? (
+                <span className="text-xs text-muted-foreground">—</span>
+            ) : !tramo.confirmada || tramo.falta === null ? (
+                <span
+                    className="text-xs font-medium text-amber-700 dark:text-amber-400"
+                    title={tramo.pendiente ?? undefined}
+                >
+                    Sin tope
+                </span>
+            ) : tramo.falta === 0 ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    <CircleCheck className="size-3.5" />
+                    Completo
+                </span>
+            ) : (
+                <span className="text-sm font-semibold tabular-nums">
+                    {galones(tramo.falta)}
+                </span>
+            )}
+            {otro && (
+                <span className="block text-xs text-muted-foreground tabular-nums">
+                    {otro.sentido === 'ida' ? 'Ida' : 'Vuelta'}: faltan{' '}
+                    {galones(otro.falta)}
+                </span>
+            )}
+            {vuelta.despachos_pendientes > 0 && (
+                <span className="block text-xs text-amber-700 tabular-nums dark:text-amber-400">
+                    {vuelta.despachos_pendientes} sin voucher
+                </span>
+            )}
+            {vuelta.viatico_pendiente > 0 && (
+                <span className="block text-xs text-muted-foreground tabular-nums">
+                    Viático {soles(vuelta.viatico_pendiente)}
+                </span>
+            )}
+        </>
+    );
+}
+
 export default function AbastecimientoIndex({
     vueltas,
     recientes,
@@ -245,6 +314,9 @@ export default function AbastecimientoIndex({
     // (para cuadrar con el grifo lo de un día).
     const [criterio, setCriterio] = useState<CriterioFecha>('salida');
     const [soloPendientes, setSoloPendientes] = useState(false);
+    // Lo atrasado se mira en su propia pestaña, no encima de la lista.
+    const [verPendientes, setVerPendientes] = useState(false);
+    const porHacer = useMemo(() => cuentaDePendientes(vueltas), [vueltas]);
     // La pantalla se parte por el tramo que cada ticket tiene en curso: la
     // ida y la vuelta se abastecen en momentos y lugares distintos.
     const [sentido, setSentido] = useState<'ida' | 'regreso'>(() =>
@@ -352,58 +424,42 @@ export default function AbastecimientoIndex({
                 icono={Fuel}
             />
 
-            <ColaDeTrabajo
-                vueltas={vueltas}
-                puedeRegistrar={puedeRegistrar}
-                onVoucher={(pendiente) =>
-                    setAccionCombustible({
-                        tipo: 'despacho',
-                        registro: pendiente.registro,
-                    })
-                }
-                onAbrir={(vuelta) => setAbiertaId(vuelta.id)}
-            />
-
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-lg border p-0.5">
-                        {TRAMOS.map((tramo) => (
-                            <button
-                                key={tramo.sentido}
-                                type="button"
-                                onClick={() => setSentido(tramo.sentido)}
-                                aria-pressed={sentido === tramo.sentido}
-                                className={cn(
-                                    'min-h-9 rounded-md px-4 py-1.5 text-sm font-medium transition pointer-coarse:min-h-11',
-                                    sentido === tramo.sentido
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'text-muted-foreground hover:text-foreground',
-                                )}
-                            >
-                                {tramo.titulo} ·{' '}
-                                {
-                                    filtradas.filter(
-                                        (vuelta) =>
-                                            tramoEnCurso(vuelta) ===
-                                            tramo.sentido,
-                                    ).length
-                                }
-                            </button>
-                        ))}
-                    </div>
-                    <button
-                        type="button"
+                    {/* Lo atrasado (vouchers, tramos sin tope, llegadas sin
+                        km) va en su pestaña: no estorba al despachar. */}
+                    <Segmentado
+                        aria-label="Qué se mira"
+                        valor={verPendientes ? 'pendientes' : sentido}
+                        onCambiar={(valor) => {
+                            setVerPendientes(valor === 'pendientes');
+
+                            if (valor !== 'pendientes') {
+                                setSentido(valor);
+                            }
+                        }}
+                        opciones={[
+                            ...TRAMOS.map((tramo) => ({
+                                valor: tramo.sentido,
+                                etiqueta: tramo.titulo,
+                                cuenta: filtradas.filter(
+                                    (vuelta) =>
+                                        tramoEnCurso(vuelta) === tramo.sentido,
+                                ).length,
+                            })),
+                            {
+                                valor: 'pendientes' as const,
+                                etiqueta: 'Pendientes',
+                                cuenta: porHacer,
+                            },
+                        ]}
+                    />
+                    <ChipFiltro
+                        activo={soloPendientes}
                         onClick={() => setSoloPendientes(!soloPendientes)}
-                        aria-pressed={soloPendientes}
-                        className={cn(
-                            'min-h-9 rounded-full border px-3 text-sm transition pointer-coarse:min-h-11',
-                            soloPendientes
-                                ? 'border-primary bg-accent font-medium text-accent-foreground'
-                                : 'text-muted-foreground hover:text-foreground',
-                        )}
                     >
                         Solo con combustible pendiente · {pendientes}
-                    </button>
+                    </ChipFiltro>
                     <FiltroSalida
                         rango={salida}
                         onCambiar={setSalida}
@@ -446,270 +502,216 @@ export default function AbastecimientoIndex({
                 </div>
             </div>
 
-            {/* En el celular: una tarjeta por ticket, con su barra y los
-                botones grandes. Tocarla abre la ficha completa. */}
-            <div className="flex flex-col gap-2 md:hidden">
-                {delTramo.length === 0 && (
-                    <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                        {vacio}
-                    </p>
-                )}
-                {delTramo.map((vuelta) => (
-                    <article
-                        key={vuelta.id}
-                        className="flex flex-col gap-3 rounded-xl border bg-card p-4"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => setAbiertaId(vuelta.id)}
-                            className="flex items-start justify-between gap-2 text-left"
-                        >
-                            <span className="flex flex-col gap-1">
-                                <Placa
-                                    placa={vuelta.tracto.placa}
-                                    tamano="lg"
-                                />
-                                <span className="text-xs text-muted-foreground">
-                                    {vuelta.conductor ?? 'Sin conductor'}
-                                </span>
-                            </span>
-                            <span className="flex flex-col items-end gap-1">
-                                <span className="font-mono text-xs text-muted-foreground">
-                                    {vuelta.codigo}
-                                </span>
-                                <EtapaBadge etapa={vuelta.etapa} />
-                                {vuelta.inicio && (
+            {verPendientes ? (
+                <ColaDeTrabajo
+                    vueltas={vueltas}
+                    puedeRegistrar={puedeRegistrar}
+                    onVoucher={(pendiente) =>
+                        setAccionCombustible({
+                            tipo: 'despacho',
+                            registro: pendiente.registro,
+                        })
+                    }
+                    onAbrir={(vuelta) => setAbiertaId(vuelta.id)}
+                />
+            ) : (
+                <TablaDatos
+                    filas={delTramo}
+                    clave={(vuelta) => vuelta.id}
+                    vacio={vacio}
+                    onFila={(vuelta) => setAbiertaId(vuelta.id)}
+                    // En el celular: una tarjeta por ticket, con su barra
+                    // y los botones grandes. Tocarla abre la ficha.
+                    tarjeta={(vuelta) => (
+                        <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+                            <button
+                                type="button"
+                                onClick={() => setAbiertaId(vuelta.id)}
+                                className="flex items-start justify-between gap-2 text-left"
+                            >
+                                <span className="flex flex-col gap-1">
+                                    <Placa
+                                        placa={vuelta.tracto.placa}
+                                        tamano="lg"
+                                    />
                                     <span className="text-xs text-muted-foreground">
-                                        {salidaDe(vuelta)}
+                                        {vuelta.conductor ?? 'Sin conductor'}
                                     </span>
-                                )}
-                            </span>
-                        </button>
-                        <BarraCombustible
-                            tramos={vuelta.tramos}
-                            sentido={sentido}
-                        />
-                        <BarraViaticos vuelta={vuelta} />
-                        {vuelta.bloqueo_gastos !== null ? (
-                            <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                                {vuelta.bloqueo_gastos}
-                            </p>
-                        ) : (
-                            puedeRegistrar && (
-                                <div className="grid grid-cols-2 gap-2">
-                                    <Button
-                                        className="h-12 text-base"
-                                        onClick={() =>
-                                            registrarEn(vuelta, sentido)
-                                        }
-                                    >
-                                        <Fuel className="size-5" />
-                                        Combustible
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        className="h-12 text-base"
-                                        onClick={() => setAbiertaId(vuelta.id)}
-                                    >
-                                        Viáticos y detalle
-                                    </Button>
-                                </div>
-                            )
-                        )}
-                    </article>
-                ))}
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border bg-card max-md:hidden">
-                <Table>
-                    <TableHeader>
-                        <TableRow className="hover:bg-transparent">
-                            <TableHead>Unidad</TableHead>
-                            <TableHead className="w-24">Ticket</TableHead>
-                            <TableHead className="w-24">Etapa</TableHead>
-                            <TableHead>Ruta</TableHead>
-                            <TableHead className="min-w-60">
-                                Combustible de la{' '}
-                                {sentido === 'ida' ? 'ida' : 'vuelta'}
-                            </TableHead>
-                            <TableHead className="min-w-36">Viáticos</TableHead>
-                            <TableHead className="w-32 text-right">
-                                Falta
-                            </TableHead>
-                            <TableHead className="w-32">Sigue</TableHead>
-                            {/* La acción queda fija a la derecha: en pantallas
-                                angostas la tabla se desplaza por debajo. */}
-                            <TableHead className="sticky right-0 w-24 bg-card" />
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {delTramo.length === 0 && (
-                            <TableRow className="hover:bg-transparent">
-                                <TableCell
-                                    colSpan={9}
-                                    className="py-10 text-center text-sm text-muted-foreground"
-                                >
-                                    {vacio}
-                                </TableCell>
-                            </TableRow>
-                        )}
-                        {delTramo.map((vuelta) => {
-                            const tramo =
-                                vuelta.tramos.find(
-                                    (opcion) => opcion.sentido === sentido,
-                                ) ?? null;
-                            // Lo que quedó debiendo el otro tramo (la ida
-                            // de un ticket que ya viene de vuelta).
-                            const otro = vuelta.tramos.find(
-                                (opcion) =>
-                                    opcion.sentido !== sentido &&
-                                    opcion.confirmada &&
-                                    (opcion.falta ?? 0) > 0,
-                            );
-                            const sigue = loQueSigue(vuelta, sentido);
-
-                            return (
-                                <TableRow
-                                    key={vuelta.id}
-                                    className="cursor-pointer"
-                                    onClick={() => setAbiertaId(vuelta.id)}
-                                >
-                                    <TableCell className="whitespace-nowrap">
-                                        <span className="flex flex-col items-start gap-1">
-                                            <Placa
-                                                placa={vuelta.tracto.placa}
-                                            />
-                                            <span
-                                                className="max-w-36 truncate text-xs text-muted-foreground"
-                                                title={
-                                                    vuelta.conductor ??
-                                                    undefined
-                                                }
-                                            >
-                                                {vuelta.conductor ??
-                                                    'Sin conductor'}
-                                            </span>
+                                </span>
+                                <span className="flex flex-col items-end gap-1">
+                                    <span className="font-mono text-xs text-muted-foreground">
+                                        {vuelta.codigo}
+                                    </span>
+                                    <EtapaBadge etapa={vuelta.etapa} />
+                                    {vuelta.inicio && (
+                                        <span className="text-xs text-muted-foreground">
+                                            {salidaDe(vuelta)}
                                         </span>
-                                    </TableCell>
-                                    <TableCell
-                                        className="font-mono text-xs text-muted-foreground"
-                                        onClick={(evento) =>
-                                            evento.stopPropagation()
-                                        }
-                                    >
-                                        <Link
-                                            href={
-                                                vueltasRutas.show(vuelta.id).url
+                                    )}
+                                </span>
+                            </button>
+                            <BarraCombustible
+                                tramos={vuelta.tramos}
+                                sentido={sentido}
+                            />
+                            <BarraViaticos vuelta={vuelta} />
+                            {vuelta.bloqueo_gastos === null &&
+                                vuelta.aviso_taller !== null && (
+                                    <Aviso>{vuelta.aviso_taller}</Aviso>
+                                )}
+                            {vuelta.bloqueo_gastos !== null ? (
+                                <Aviso>{vuelta.bloqueo_gastos}</Aviso>
+                            ) : (
+                                puedeRegistrar && (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Button
+                                            className="h-12 text-base"
+                                            onClick={() =>
+                                                registrarEn(vuelta, sentido)
                                             }
-                                            className="underline-offset-2 hover:text-foreground hover:underline"
-                                            title="Ver el expediente del ticket"
                                         >
-                                            {vuelta.codigo}
-                                        </Link>
-                                        {vuelta.inicio && (
-                                            <span className="mt-0.5 block font-sans whitespace-nowrap">
-                                                {salidaDe(vuelta)}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        <EtapaBadge etapa={vuelta.etapa} />
-                                        {vuelta.taller?.resultado !==
-                                            'apto' && (
-                                            <span className="mt-1 block">
-                                                <EstadoTallerBadge
-                                                    revision={vuelta.taller}
-                                                    corto
-                                                />
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell className="max-w-64">
-                                        <div className="flex flex-wrap gap-1">
-                                            {vuelta.tarjetas
-                                                .filter(
-                                                    (tarjeta) =>
-                                                        tarjeta.sentido ===
-                                                        sentido,
-                                                )
-                                                .map((tarjeta) => (
-                                                    <span
-                                                        key={`${tarjeta.id}-${tarjeta.nombre}`}
-                                                        className="truncate rounded bg-muted px-1.5 py-0.5 text-xs font-medium"
-                                                    >
-                                                        {tarjeta.nombre}
-                                                    </span>
-                                                ))}
-                                            {!vuelta.tarjetas.some(
-                                                (tarjeta) =>
-                                                    tarjeta.sentido === sentido,
-                                            ) && (
-                                                <span className="text-sm text-muted-foreground">
-                                                    Sin ruta
-                                                </span>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <BarraCombustible
-                                            tramos={vuelta.tramos}
-                                            sentido={sentido}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <BarraViaticos vuelta={vuelta} />
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        {tramo === null ? (
-                                            <span className="text-xs text-muted-foreground">
-                                                —
-                                            </span>
-                                        ) : !tramo.confirmada ||
-                                          tramo.falta === null ? (
+                                            <Fuel className="size-5" />
+                                            Combustible
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            className="h-12 text-base"
+                                            onClick={() =>
+                                                setAbiertaId(vuelta.id)
+                                            }
+                                        >
+                                            Viáticos y detalle
+                                        </Button>
+                                    </div>
+                                )
+                            )}
+                        </article>
+                    )}
+                    columnas={[
+                        {
+                            clave: 'unidad',
+                            titulo: 'Unidad',
+                            ancho: 'w-40',
+                            celda: (vuelta) => (
+                                <>
+                                    <Placa placa={vuelta.tracto.placa} />
+                                    <Truncado className="mt-1 text-xs text-muted-foreground">
+                                        {vuelta.conductor ?? 'Sin conductor'}
+                                    </Truncado>
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'ticket',
+                            titulo: 'Ticket',
+                            ancho: 'w-28',
+                            conAcciones: true,
+                            className:
+                                'font-mono text-xs text-muted-foreground',
+                            celda: (vuelta) => (
+                                <>
+                                    <Link
+                                        href={vueltasRutas.show(vuelta.id).url}
+                                        className="underline-offset-2 hover:text-foreground hover:underline"
+                                        title="Ver el expediente del ticket"
+                                    >
+                                        {vuelta.codigo}
+                                    </Link>
+                                    {vuelta.inicio && (
+                                        <span className="mt-0.5 block font-sans">
+                                            {salidaDe(vuelta)}
+                                        </span>
+                                    )}
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'etapa',
+                            titulo: 'Etapa',
+                            ancho: 'w-28',
+                            celda: (vuelta) => (
+                                <>
+                                    <EtapaBadge etapa={vuelta.etapa} />
+                                    {vuelta.taller?.resultado !== 'apto' && (
+                                        <span className="mt-1 block">
+                                            <EstadoTallerBadge
+                                                revision={vuelta.taller}
+                                                corto
+                                            />
+                                        </span>
+                                    )}
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'ruta',
+                            titulo: 'Ruta',
+                            celda: (vuelta) => {
+                                const tarjetas = vuelta.tarjetas.filter(
+                                    (tarjeta) => tarjeta.sentido === sentido,
+                                );
+
+                                return tarjetas.length === 0 ? (
+                                    <span className="text-sm text-muted-foreground">
+                                        Sin ruta
+                                    </span>
+                                ) : (
+                                    <div className="flex flex-wrap gap-1">
+                                        {tarjetas.map((tarjeta) => (
                                             <span
-                                                className="text-xs font-medium text-amber-700 dark:text-amber-400"
-                                                title={
-                                                    tramo.pendiente ?? undefined
-                                                }
+                                                key={`${tarjeta.id}-${tarjeta.nombre}`}
+                                                className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-xs font-medium"
+                                                title={tarjeta.nombre}
                                             >
-                                                Sin tope
+                                                {tarjeta.nombre}
                                             </span>
-                                        ) : tramo.falta === 0 ? (
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                                                <CircleCheck className="size-3.5" />
-                                                Completo
-                                            </span>
-                                        ) : (
-                                            <span className="text-sm font-semibold tabular-nums">
-                                                {galones(tramo.falta)}
-                                            </span>
-                                        )}
-                                        {otro && (
-                                            <span className="block text-xs text-muted-foreground tabular-nums">
-                                                {otro.sentido === 'ida'
-                                                    ? 'Ida'
-                                                    : 'Vuelta'}
-                                                : faltan {galones(otro.falta)}
-                                            </span>
-                                        )}
-                                        {vuelta.despachos_pendientes > 0 && (
-                                            <span className="block text-xs text-amber-700 tabular-nums dark:text-amber-400">
-                                                {vuelta.despachos_pendientes}{' '}
-                                                sin voucher
-                                            </span>
-                                        )}
-                                        {vuelta.viatico_pendiente > 0 && (
-                                            <span className="block text-xs text-muted-foreground tabular-nums">
-                                                Viático{' '}
-                                                {soles(
-                                                    vuelta.viatico_pendiente,
-                                                )}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell
+                                        ))}
+                                    </div>
+                                );
+                            },
+                        },
+                        {
+                            clave: 'combustible',
+                            titulo: `Combustible de la ${sentido === 'ida' ? 'ida' : 'vuelta'}`,
+                            ancho: 'w-64',
+                            celda: (vuelta) => (
+                                <BarraCombustible
+                                    tramos={vuelta.tramos}
+                                    sentido={sentido}
+                                />
+                            ),
+                        },
+                        {
+                            clave: 'viaticos',
+                            titulo: 'Viáticos',
+                            ancho: 'w-40',
+                            celda: (vuelta) => (
+                                <BarraViaticos vuelta={vuelta} />
+                            ),
+                        },
+                        {
+                            clave: 'falta',
+                            titulo: 'Falta',
+                            ancho: 'w-32',
+                            alinear: 'derecha',
+                            celda: (vuelta) => (
+                                <FaltaDelTramo
+                                    vuelta={vuelta}
+                                    sentido={sentido}
+                                />
+                            ),
+                        },
+                        {
+                            clave: 'sigue',
+                            titulo: 'Sigue',
+                            ancho: 'w-28',
+                            celda: (vuelta) => {
+                                const sigue = loQueSigue(vuelta, sentido);
+
+                                return (
+                                    <span
                                         className={cn(
-                                            'text-sm font-medium whitespace-nowrap',
+                                            'text-sm font-medium',
                                             sigue.tono === 'detenido' &&
                                                 'text-amber-700 dark:text-amber-400',
                                             sigue.tono === 'accion' &&
@@ -719,40 +721,33 @@ export default function AbastecimientoIndex({
                                         )}
                                     >
                                         {sigue.texto}
-                                    </TableCell>
-                                    <TableCell
-                                        className="sticky right-0 bg-card"
-                                        onClick={(evento) =>
-                                            evento.stopPropagation()
-                                        }
-                                    >
-                                        {puedeRegistrar && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                disabled={
-                                                    vuelta.bloqueo_gastos !==
-                                                    null
-                                                }
-                                                title={
-                                                    vuelta.bloqueo_gastos ??
-                                                    undefined
-                                                }
-                                                onClick={() =>
-                                                    registrarEn(vuelta, sentido)
-                                                }
-                                            >
-                                                <Fuel className="size-3.5" />
-                                                Autorizar
-                                            </Button>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
-                    </TableBody>
-                </Table>
-            </div>
+                                    </span>
+                                );
+                            },
+                        },
+                        puedeRegistrar && {
+                            clave: 'accion',
+                            ancho: 'w-28',
+                            conAcciones: true,
+                            // Fija a la derecha: en pantallas angostas la
+                            // tabla se desplaza por debajo.
+                            claseColumna: 'sticky right-0 bg-card',
+                            celda: (vuelta) => (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={vuelta.bloqueo_gastos !== null}
+                                    title={vuelta.bloqueo_gastos ?? undefined}
+                                    onClick={() => registrarEn(vuelta, sentido)}
+                                >
+                                    <Fuel className="size-3.5" />
+                                    Autorizar
+                                </Button>
+                            ),
+                        },
+                    ]}
+                />
+            )}
 
             <section className="flex flex-col gap-3">
                 <h2 className="text-sm font-semibold">Últimos registros</h2>
@@ -944,16 +939,18 @@ export default function AbastecimientoIndex({
                                         El tope de cada tramo es la suma de sus
                                         rutas; los puntos son una sugerencia.
                                     </p>
-                                    {abierta.bloqueo_gastos !== null && (
-                                        <div className="flex flex-col items-start gap-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                    {(abierta.bloqueo_gastos ??
+                                        abierta.aviso_taller) !== null && (
+                                        <Aviso className="flex flex-col items-start gap-1">
                                             {abierta.taller?.resultado !==
                                                 'apto' && (
                                                 <EstadoTallerBadge
                                                     revision={abierta.taller}
                                                 />
                                             )}
-                                            {abierta.bloqueo_gastos}
-                                        </div>
+                                            {abierta.bloqueo_gastos ??
+                                                abierta.aviso_taller}
+                                        </Aviso>
                                     )}
                                     {puedeRegistrar &&
                                         abierta.bloqueo_gastos === null &&

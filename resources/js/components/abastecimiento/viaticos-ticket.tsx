@@ -35,7 +35,7 @@ export function ViaticosTicket({
     puedeGestionar: boolean;
     onAccion: (accion: AccionViatico) => void;
 }) {
-    // Sin el OK de taller o con candado no se deposita (`bloqueo_gastos`).
+    // Con el no apto de taller o con candado no se deposita (`bloqueo_gastos`).
     const puedeDepositar = puedeGestionar && vuelta.bloqueo_gastos === null;
     const [verHistorial, setVerHistorial] = useState(false);
     const [verAnulados, setVerAnulados] = useState(false);

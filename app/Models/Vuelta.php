@@ -243,19 +243,46 @@ class Vuelta extends Model
     /**
      * Por qué al ticket no se le puede registrar combustible ni viáticos, o
      * null si se puede. Es la regla de todo el circuito, en un solo lugar:
-     * tiene que estar abierto (sin candado) y con el OK de taller.
+     * tiene que estar abierto (sin candado) y taller no tiene que haberlo
+     * dado por no apto.
+     *
+     * La revisión que todavía no llega no detiene nada: las unidades se
+     * abastecen mientras taller las mira, y el ticket queda con el aviso
+     * (`avisoDeTaller`). El no apto sí detiene, salvo a quien tiene permiso
+     * para despachar igual.
      */
-    public function bloqueoDeGastos(): ?string
+    public function bloqueoDeGastos(?User $quien = null): ?string
     {
         if (! in_array($this->estado, [EstadoVuelta::Programada, EstadoVuelta::EnCurso], true)) {
             return "El ticket {$this->codigo} está cerrado: hay que reabrirlo para registrarle gastos.";
         }
 
-        if (! $this->tieneOkDeTaller()) {
-            return "El ticket {$this->codigo} todavía no tiene el OK de taller.";
+        if ($this->estaNoApta() && ! ($quien?->can('despacharNoApta', Abastecimiento::class) ?? false)) {
+            return "Taller dio el ticket {$this->codigo} por no apto: solo quien tiene permiso puede registrarle gastos.";
         }
 
         return null;
+    }
+
+    /**
+     * Si la última palabra de taller es el no apto.
+     */
+    public function estaNoApta(): bool
+    {
+        return $this->revision !== null && ! $this->revision->esApta();
+    }
+
+    /**
+     * Lo que hay que saber de taller al registrarle gastos a un ticket que
+     * no tiene su OK, o null si lo tiene.
+     */
+    public function avisoDeTaller(): ?string
+    {
+        return match (true) {
+            $this->tieneOkDeTaller() => null,
+            $this->estaNoApta() => 'Taller la dio por no apta'.($this->revision?->motivo ? " ({$this->revision->motivo})" : '').': lo que se registre queda como despachado sin su OK.',
+            default => 'Taller todavía no la revisó: lo que se registre queda como despachado sin su OK.',
+        };
     }
 
     /**
