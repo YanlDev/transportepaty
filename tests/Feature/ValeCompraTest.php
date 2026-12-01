@@ -162,7 +162,7 @@ it('lets an emergency skip the quotation but asks which unit it is for', functio
 
 it('keeps the purchase requests away from who has no permission', function (): void {
     actingAs(actorConRol('rrhh'))->get(route('almacen.compras.index'))->assertForbidden();
-    actingAs(actorConRol('gerencia'))->get(route('almacen.compras.create'))->assertForbidden();
+    actingAs(actorConRol('contador'))->get(route('almacen.compras.create'))->assertForbidden();
 });
 
 // ─── Aprobar ────────────────────────────────────────────────────────────────
@@ -204,16 +204,27 @@ it('shows an approved vale with its articles, its QR and a valid signature', fun
             ->whereNot('qr', null));
 });
 
-it('does not let anyone approve their own request', function (): void {
-    $admin = actorConRol('admin');
-    actingAs($admin)->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]]));
+it('is born approved and signed when whoever approves purchases asks for it', function (string $rol): void {
+    $quien = actorConRol($rol);
+
+    actingAs($quien)
+        ->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]]))
+        ->assertSessionHasNoErrors();
+
     $vale = ValeCompra::query()->sole();
 
-    actingAs($admin)
-        ->post(route('almacen.compras.aprobar', $vale))
-        ->assertSessionHasErrors('firma');
+    expect($vale->estado)->toBe(EstadoValeCompra::Aprobado)
+        ->and($vale->solicitado_por)->toBe($quien->id)
+        ->and($vale->aprobado_por)->toBe($quien->id)
+        ->and(app(FirmaDeVales::class)->esAutentico($vale))->toBeTrue();
+})->with(['gerencia', 'admin']);
 
-    expect($vale->refresh()->estado)->toBe(EstadoValeCompra::Solicitado);
+it('still waits for gerencia when anyone else asks for a purchase', function (): void {
+    actingAs(actorConRol('taller'))
+        ->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]]))
+        ->assertSessionHasNoErrors();
+
+    expect(ValeCompra::query()->sole()->estado)->toBe(EstadoValeCompra::Solicitado);
 });
 
 it('lets the head of operaciones approve an emergency', function (): void {
