@@ -39,8 +39,7 @@ beforeEach(function (): void {
 });
 
 /**
- * Un ticket abierto de la unidad que ya tiene el OK de taller: sin él no se
- * registra combustible.
+ * Un ticket abierto de la unidad que ya tiene el OK de taller.
  */
 function ticketApto(Vehiculo $tracto, array $atributos = []): Vuelta
 {
@@ -120,6 +119,43 @@ it('registers the authorized fuel on the ticket and leg the person chose', funct
         ->and($registro->sentido)->toBe(SentidoTramo::Ida)
         ->and((float) $registro->galones)->toBe(120.0)
         ->and($registro->importe)->toBeNull();
+});
+
+it('registers fuel before the workshop reviews the unit, and tells operations once', function (): void {
+    $operaciones = actorConRol('operaciones');
+    $vuelta = ticketListo($this->tracto);
+    $vuelta->revisiones()->delete();
+
+    $autorizar = fn () => actingAs(actorConRol('abastecimiento'))
+        ->post(route('abastecimiento.store'), autorizacion($vuelta, ['punto_abastecimiento_id' => $this->arequipa->id]))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('toast.type', 'warning');
+
+    $autorizar();
+    $autorizar();
+
+    expect(Abastecimiento::query()->count())->toBe(2)
+        ->and($vuelta->fresh()->avisoDeTaller())->toContain('todavía no la revisó')
+        ->and($operaciones->fresh()->notifications->pluck('data.tipo')->all())->toBe(['despacho_sin_ok_taller']);
+});
+
+it('does not register fuel for a unit the workshop found unfit, unless someone allowed to does it', function (): void {
+    $vuelta = ticketListo($this->tracto);
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $vuelta->id]);
+    $datos = autorizacion($vuelta, ['punto_abastecimiento_id' => $this->arequipa->id]);
+
+    actingAs(actorConRol('abastecimiento'))
+        ->post(route('abastecimiento.store'), $datos)
+        ->assertSessionHasErrors('vuelta_id');
+
+    expect(Abastecimiento::query()->count())->toBe(0);
+
+    actingAs(actorConRol('admin'))
+        ->post(route('abastecimiento.store'), $datos)
+        ->assertSessionHasNoErrors();
+
+    expect(Abastecimiento::query()->count())->toBe(1)
+        ->and($vuelta->fresh()->avisoDeTaller())->toContain('no apta');
 });
 
 it('asks for the ticket and the leg instead of guessing them', function (): void {

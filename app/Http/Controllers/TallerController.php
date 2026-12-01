@@ -6,6 +6,7 @@ use App\Enums\EstadoOrdenTrabajo;
 use App\Enums\EstadoVuelta;
 use App\Enums\PrioridadOrden;
 use App\Enums\ResultadoTaller;
+use App\Enums\SentidoTramo;
 use App\Enums\TipoOrdenTrabajo;
 use App\Http\Requests\RevisarSalidaRequest;
 use App\Models\LecturaKilometraje;
@@ -55,6 +56,7 @@ class TallerController extends Controller
                 'carreta:id,placa,marca,tipo',
                 'conductor:id,nombres,apellidos',
                 'paradas.viajes:id,parada_vuelta_id,fecha_traslado',
+                'rutas',
                 'revisiones.usuario:id,name',
             ])
             ->get()
@@ -229,8 +231,6 @@ class TallerController extends Controller
      */
     private function fila(Vuelta $vuelta, Request $request, array $avisos): array
     {
-        $primera = $vuelta->paradas->first();
-        $ultima = $vuelta->paradas->last();
         $conductor = $vuelta->conductor;
 
         return [
@@ -252,9 +252,12 @@ class TallerController extends Controller
             'conductor' => $conductor ? "{$conductor->nombres} {$conductor->apellidos}" : null,
             'inicio' => $vuelta->inicio?->toDateString(),
             'etapa' => $vuelta->etapa(),
-            'ruta' => $primera && $ultima
-                ? $this->lugar($primera, true).' → '.$this->lugar($ultima, false)
-                : null,
+            // Por dónde pasa, en zonas: las direcciones largas no caben
+            // ni dicen más.
+            'ruta' => $this->recorrido($vuelta),
+            // Con qué va y con qué vuelve: las rutas elegidas de cada tramo.
+            'ida' => $this->rutasDe($vuelta, SentidoTramo::Ida),
+            'vuelta' => $this->rutasDe($vuelta, SentidoTramo::Regreso),
             'revision' => $vuelta->revisiones->first()?->resumen(),
             'anteriores' => array_values($vuelta->revisiones
                 ->skip(1)
@@ -264,10 +267,37 @@ class TallerController extends Controller
         ];
     }
 
+    /**
+     * «Juliaca → Mina → Pisco → Lima»: las zonas por las que pasa el ticket,
+     * sin repetir la que se queda igual de una parada a la siguiente.
+     */
+    private function recorrido(Vuelta $vuelta): ?string
+    {
+        $zonas = [];
+
+        foreach ($vuelta->paradas as $parada) {
+            foreach ([$this->lugar($parada, true), $this->lugar($parada, false)] as $zona) {
+                if (end($zonas) !== $zona) {
+                    $zonas[] = $zona;
+                }
+            }
+        }
+
+        return $zonas === [] ? null : implode(' → ', $zonas);
+    }
+
+    /**
+     * Las rutas elegidas para un tramo, por su nombre, o null si no tiene.
+     */
+    private function rutasDe(Vuelta $vuelta, SentidoTramo $sentido): ?string
+    {
+        return $vuelta->rutas->where('sentido', $sentido)->sortBy('orden')->pluck('nombre')->implode(' + ') ?: null;
+    }
+
     private function lugar(ParadaVuelta $parada, bool $origen): string
     {
         return $origen
-            ? ($parada->lugar_origen ?? $parada->zona_origen?->label() ?? '¿?')
-            : ($parada->lugar_destino ?? $parada->zona_destino?->label() ?? '¿?');
+            ? ($parada->zona_origen?->label() ?? $parada->lugar_origen ?? '¿?')
+            : ($parada->zona_destino?->label() ?? $parada->lugar_destino ?? '¿?');
     }
 }

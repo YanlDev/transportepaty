@@ -22,6 +22,8 @@ export type VueltaAbastecimiento = {
     taller: RevisionTaller | null;
     /** Por qué no se le puede registrar combustible ni viáticos; null si se puede. */
     bloqueo_gastos: string | null;
+    /** Recibe gastos, pero taller no dio su OK (sin revisar o no apto); null si lo dio. */
+    aviso_taller: string | null;
     /** El día que llegó a la base; null si sigue en ruta. */
     llegada_el: string | null;
     km_llegada: number | null;
@@ -175,8 +177,10 @@ export type TractoAbastecimiento = {
         id: number;
         codigo: string | null;
         etapa: 'programada' | 'en_ida' | 'en_vuelta' | 'en_base';
-        /** Por qué no recibe gastos (sin OK de taller, cerrado); null si los recibe. */
+        /** Por qué no recibe gastos (no apto de taller, cerrado); null si los recibe. */
         bloqueo: string | null;
+        /** Recibe gastos, pero taller no dio su OK; null si lo dio. */
+        aviso_taller: string | null;
         /** Los tramos con tarjeta confirmada. */
         tramos: ('ida' | 'regreso')[];
     }[];

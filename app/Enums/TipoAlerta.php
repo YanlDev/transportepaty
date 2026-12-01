@@ -20,6 +20,7 @@ enum TipoAlerta: string
     case TicketProgramado = 'ticket_programado';
     case TallerApto = 'taller_apto';
     case TallerNoApto = 'taller_no_apto';
+    case DespachoSinOkTaller = 'despacho_sin_ok_taller';
     case TicketSalio = 'ticket_salio';
     case TicketCerrado = 'ticket_cerrado';
     case DocumentosPorVencer = 'documentos_por_vencer';
@@ -40,6 +41,7 @@ enum TipoAlerta: string
             self::TicketProgramado => 'Ticket programado',
             self::TallerApto => 'Taller dio apto',
             self::TallerNoApto => 'Taller dio no apto',
+            self::DespachoSinOkTaller => 'Combustible sin el OK de taller',
             self::TicketSalio => 'El ticket salió (primera GR)',
             self::TicketCerrado => 'Ticket cerrado',
             self::DocumentosPorVencer => 'Documentos vencidos o por vencer',
@@ -63,6 +65,7 @@ enum TipoAlerta: string
             self::TicketProgramado => 'Cuando programación crea un ticket: taller tiene que revisar la unidad.',
             self::TallerApto => 'Cuando taller da el apto: abastecimiento ya puede cargar combustible y viáticos.',
             self::TallerNoApto => 'Cuando taller da el no apto, con el motivo y para cuándo estará lista.',
+            self::DespachoSinOkTaller => 'Cuando se le autoriza el primer combustible a un ticket que taller todavía no revisó o dio por no apto.',
             self::TicketSalio => 'Cuando llega la primera GR de un ticket programado: la unidad ya salió.',
             self::TicketCerrado => 'Cuando se le pone el candado al ticket: ya se pueden revisar sus gastos.',
             self::DocumentosPorVencer => 'Una vez al día: SOAT, revisiones y licencias vencidas o que vencen pronto.',
@@ -95,7 +98,7 @@ enum TipoAlerta: string
         return match ($this) {
             self::TicketProgramado => ['taller'],
             self::TallerApto => ['abastecimiento'],
-            self::TallerNoApto, self::TicketSalio => ['operaciones'],
+            self::TallerNoApto, self::DespachoSinOkTaller, self::TicketSalio => ['operaciones'],
             self::TicketCerrado, self::FacturasVencidas => ['contador'],
             self::DocumentosPorVencer => ['admin'],
             self::PedidoPorAprobar, self::ValeGastoPorAprobar => ['gerencia'],

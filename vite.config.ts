@@ -12,8 +12,14 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
             refresh: true,
             fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
+                // Inter para todo: se lee bien en tablas densas y a tamaños
+                // chicos. JetBrains Mono para placas, tickets y números de
+                // GR: el cero y la O no se confunden, igual en toda máquina.
+                bunny('Inter', {
+                    weights: [400, 500, 600, 700],
+                }),
+                bunny('JetBrains Mono', {
+                    weights: [400, 500, 700],
                 }),
             ],
         }),

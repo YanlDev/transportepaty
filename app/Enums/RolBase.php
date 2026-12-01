@@ -35,11 +35,11 @@ enum RolBase: string
         return match ($this) {
             self::Admin => Permiso::cases(),
 
-            // Ve todo y no modifica nada, salvo aprobar: las compras y el
-            // combustible por encima del tope.
+            // Ve todo y no modifica nada, salvo aprobar: las compras, el
+            // combustible por encima del tope y el de una unidad no apta.
             self::Gerencia => [
                 ...array_values(array_filter(Permiso::cases(), fn (Permiso $permiso): bool => str_ends_with($permiso->value, '.ver'))),
-                Permiso::AbastecimientoExcederTope,
+                Permiso::AbastecimientoExcederTope, Permiso::AbastecimientoDespacharNoApta,
                 Permiso::AlmacenVerCostos,
                 Permiso::ComprasAprobar, Permiso::ComprasAprobarEmergencia, Permiso::ComprasParciales,
                 // Quien aprueba suele ser quien hace la transferencia.

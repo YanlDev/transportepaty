@@ -12,7 +12,9 @@ import guiasRutas from '@/actions/App/Http/Controllers/GuiaPorAsignarController'
 import vueltas from '@/actions/App/Http/Controllers/VueltaController';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { Button } from '@/components/ui/button';
+import { ChipFiltro } from '@/components/ui/chip-filtro';
 import { Input } from '@/components/ui/input';
+import { Segmentado } from '@/components/ui/segmentado';
 import { DetalleVuelta } from '@/components/vueltas/detalle-vuelta';
 import {
     FiltroSalida,
@@ -28,7 +30,7 @@ import { usePermisos } from '@/hooks/use-permisos';
 import { CLASES, clasesDeTicket } from '@/lib/clase-carga';
 import type { ClaseCarga } from '@/lib/clase-carga';
 import { ETAPAS } from '@/lib/etapas';
-import { cn } from '@/lib/utils';
+import { sinGuion } from '@/lib/format';
 import type {
     EtapaVuelta,
     OpcionesVuelta,
@@ -49,10 +51,13 @@ type Props = OpcionesVuelta & {
 
 type Vista = 'lista' | 'gantt';
 
+const VISTAS = [
+    { valor: 'lista', etiqueta: 'Lista' },
+    { valor: 'gantt', etiqueta: 'Calendario' },
+] as const;
+
 /** El diálogo abierto: para un ticket nuevo o para editar uno. */
 type Dialogo = { vuelta: Vuelta | null } | null;
-
-const sinGuion = (texto: string) => texto.toLowerCase().replace(/-/g, '');
 
 function filtrar(
     lista: TarjetaVuelta[],
@@ -206,54 +211,35 @@ export default function Programacion({
                 }}
             />
 
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {/* Dos renglones siempre: las etapas arriba y los filtros abajo.
+                En uno solo no caben y se montaban unos sobre otros. */}
+            <div className="flex flex-col gap-3">
                 {/* Las etapas como pestañas, igual que la ida y la vuelta de
                     abastecimiento. */}
-                <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-                    <div className="inline-flex rounded-lg border p-0.5">
-                        {[
-                            { etapa: null, titulo: 'Todos', punto: null },
-                            ...ETAPAS,
-                        ].map((opcion) => {
-                            const activa = etapa === opcion.etapa;
-
-                            return (
-                                <button
-                                    key={opcion.etapa ?? 'todos'}
-                                    type="button"
-                                    onClick={() => {
-                                        setEtapa(opcion.etapa);
-                                        setPendiente(null);
-                                    }}
-                                    aria-pressed={activa}
-                                    className={cn(
-                                        'flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition pointer-coarse:min-h-11',
-                                        activa
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'text-muted-foreground hover:text-foreground',
-                                    )}
-                                >
-                                    {opcion.punto && (
-                                        <span
-                                            className={cn(
-                                                'size-2 rounded-full',
-                                                opcion.punto,
-                                            )}
-                                        />
-                                    )}
-                                    {opcion.titulo} ·{' '}
-                                    {
-                                        deLaClase.filter(
-                                            (vuelta) =>
-                                                opcion.etapa === null ||
-                                                vuelta.etapa === opcion.etapa,
-                                        ).length
-                                    }
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
+                <Segmentado
+                    aria-label="Etapa del ticket"
+                    className="max-md:-mx-4 max-md:max-w-none max-md:px-4"
+                    valor={etapa ?? 'todos'}
+                    onCambiar={(valor) => {
+                        setEtapa(valor === 'todos' ? null : valor);
+                        setPendiente(null);
+                    }}
+                    opciones={[
+                        {
+                            valor: 'todos' as const,
+                            etiqueta: 'Todos',
+                            cuenta: deLaClase.length,
+                        },
+                        ...ETAPAS.map((opcion) => ({
+                            valor: opcion.etapa,
+                            etiqueta: opcion.titulo,
+                            punto: opcion.punto,
+                            cuenta: deLaClase.filter(
+                                (vuelta) => vuelta.etapa === opcion.etapa,
+                            ).length,
+                        })),
+                    ]}
+                />
 
                 <div className="flex flex-wrap items-center gap-2">
                     <FiltroSalida rango={salida} onCambiar={setSalida} />
@@ -263,20 +249,13 @@ export default function Programacion({
                         const activa = clase === opcion.clase;
 
                         return (
-                            <button
+                            <ChipFiltro
                                 key={opcion.clase}
-                                type="button"
+                                activo={activa}
                                 onClick={() =>
                                     setClase(activa ? null : opcion.clase)
                                 }
-                                aria-pressed={activa}
                                 data-filtro-clase={opcion.clase}
-                                className={cn(
-                                    'min-h-9 rounded-full border px-3 text-sm transition pointer-coarse:min-h-11',
-                                    activa
-                                        ? 'border-primary bg-accent font-medium text-accent-foreground'
-                                        : 'text-muted-foreground hover:text-foreground',
-                                )}
                             >
                                 {opcion.titulo} ·{' '}
                                 {
@@ -284,32 +263,17 @@ export default function Programacion({
                                         deClase(vuelta, opcion.clase),
                                     ).length
                                 }
-                            </button>
+                            </ChipFiltro>
                         );
                     })}
-                    <div className="inline-flex rounded-lg border p-0.5 max-md:hidden">
-                        {(
-                            [
-                                ['lista', 'Lista'],
-                                ['gantt', 'Calendario'],
-                            ] as const
-                        ).map(([valor, etiqueta]) => (
-                            <button
-                                key={valor}
-                                type="button"
-                                onClick={() => setVista(valor)}
-                                aria-pressed={vista === valor}
-                                className={cn(
-                                    'min-h-9 rounded-md px-3 py-1.5 text-sm transition',
-                                    vista === valor
-                                        ? 'bg-muted font-medium text-foreground'
-                                        : 'text-muted-foreground hover:text-foreground',
-                                )}
-                            >
-                                {etiqueta}
-                            </button>
-                        ))}
-                    </div>
+                    <Segmentado
+                        aria-label="Cómo se ve"
+                        variante="suave"
+                        className="max-md:hidden lg:ml-auto"
+                        valor={vista}
+                        onCambiar={setVista}
+                        opciones={VISTAS}
+                    />
                 </div>
             </div>
 

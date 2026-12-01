@@ -168,7 +168,7 @@ class PendientesDelInicio
         $etapas = $ida ? ['programada', 'en_ida'] : ['en_ida', 'en_vuelta'];
 
         $tickets = $this->abiertas()->filter(function (Vuelta $vuelta) use ($tramoBuscado, $etapas): bool {
-            if ($vuelta->bloqueoDeGastos() !== null || ! in_array($vuelta->etapa(), $etapas, true)) {
+            if ($vuelta->bloqueoDeGastos($this->usuario) !== null || ! in_array($vuelta->etapa(), $etapas, true)) {
                 return false;
             }
 
@@ -269,7 +269,7 @@ class PendientesDelInicio
      */
     private function viaticos(): array
     {
-        $tickets = $this->abiertas()->filter(fn (Vuelta $vuelta): bool => $vuelta->bloqueoDeGastos() === null
+        $tickets = $this->abiertas()->filter(fn (Vuelta $vuelta): bool => $vuelta->bloqueoDeGastos($this->usuario) === null
             && $this->gastos()[$vuelta->id]['viatico_pendiente'] > 0);
 
         return $this->pendiente('Abastecimiento', 'viaticos', 'Viáticos por depositar', 'Lo que dice la pizarra y todavía no se depositó.', 'aviso',

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\OrdenTrabajo;
 use App\Models\Viaje;
-use App\Services\PendientesDelInicio;
 use App\Services\RelojOperativo;
 use App\Services\ResumenTablero;
 use Carbon\CarbonImmutable;
@@ -15,10 +14,7 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __construct(
-        private readonly ResumenTablero $resumen,
-        private readonly PendientesDelInicio $pendientes,
-    ) {}
+    public function __construct(private readonly ResumenTablero $resumen) {}
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -34,7 +30,7 @@ class DashboardController extends Controller
         $rango = $this->rangoPedido($request);
 
         // El resumen se calcula una sola vez y solo si alguna de sus partes
-        // se pide: el sondeo de los pendientes, cada minuto, no lo toca.
+        // se pide.
         $calculado = null;
         $resumen = function () use (&$calculado, $rango): array {
             return $calculado ??= $this->resumen->paraElRango($rango['desde'], $rango['hasta']);
@@ -46,8 +42,6 @@ class DashboardController extends Controller
                 ->mapWithKeys(fn (string $parte): array => [$parte => fn (): mixed => $resumen()[$parte]])
                 ->all(),
             'metaConcentrado' => fn (): mixed => $this->resumen->metaConcentrado($rango['mes']),
-            // Lo que le toca a cada quien hoy, según sus permisos.
-            'pendientes' => fn (): array => $request->user() ? $this->pendientes->para($request->user()) : [],
         ]);
     }
 

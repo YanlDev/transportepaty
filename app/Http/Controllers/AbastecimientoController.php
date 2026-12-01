@@ -14,9 +14,11 @@ use App\Models\LecturaKilometraje;
 use App\Models\ParadaVuelta;
 use App\Models\PuntoAbastecimiento;
 use App\Models\RutaVuelta;
+use App\Models\User;
 use App\Models\VarianteRuta;
 use App\Models\Vehiculo;
 use App\Models\Vuelta;
+use App\Services\AlertasDelTicket;
 use App\Services\DotacionVuelta;
 use App\Services\FileUploadService;
 use App\Services\GastosDelTicket;
@@ -42,7 +44,7 @@ class AbastecimientoController extends Controller
 
     public function __construct(private readonly GastosDelTicket $gastos) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $this->authorize('viewAny', Abastecimiento::class);
 
@@ -77,7 +79,9 @@ class AbastecimientoController extends Controller
                     'conductor' => $vuelta->conductor ? "{$vuelta->conductor->nombres} {$vuelta->conductor->apellidos}" : null,
                     'etapa' => $vuelta->etapa(),
                     'taller' => $vuelta->revision?->resumen(),
-                    'bloqueo_gastos' => $vuelta->bloqueoDeGastos(),
+                    'bloqueo_gastos' => $vuelta->bloqueoDeGastos($request->user()),
+                    // Se le puede registrar, pero taller no dio su OK.
+                    'aviso_taller' => $vuelta->avisoDeTaller(),
                     // Para la cola de trabajo: quién llegó a base sin km.
                     'llegada_el' => $vuelta->llegada_el?->toDateString(),
                     'km_llegada' => $vuelta->km_llegada,
@@ -112,17 +116,20 @@ class AbastecimientoController extends Controller
                     'registrado_por' => $abastecimiento->registradoPor?->name,
                 ])
                 ->all(),
-            'tractos' => fn (): array => $this->opcionesTractos(),
+            'tractos' => fn (): array => $this->opcionesTractos($request->user()),
             'puntos' => fn (): array => $this->opcionesPuntos(),
             'puedeExcederTope' => fn (): bool => request()->user()?->can('excederTope', Abastecimiento::class) ?? false,
         ]);
     }
 
-    public function store(RegistrarAbastecimientoRequest $request): RedirectResponse
+    public function store(RegistrarAbastecimientoRequest $request, AlertasDelTicket $alertas): RedirectResponse
     {
         $this->authorize('create', Abastecimiento::class);
 
         $vuelta = $request->vuelta();
+        // Solo el primero avisa: el resto del combustible del ticket ya se
+        // sabe que va sin el OK de taller.
+        $primeroSinOk = ! $vuelta->tieneOkDeTaller() && ! $vuelta->abastecimientos()->vigentes()->exists();
 
         DB::transaction(function () use ($request, $vuelta): void {
             // Con el ticket bloqueado se vuelve a mirar el tope: dos registros
@@ -136,9 +143,13 @@ class AbastecimientoController extends Controller
             $this->registrar($request, $vuelta);
         });
 
+        if ($primeroSinOk) {
+            $alertas->despachadoSinOk($vuelta, $request->user());
+        }
+
         return back()->with('toast', [
-            'type' => 'success',
-            'message' => "Combustible autorizado en el ticket {$vuelta->codigo}.",
+            'type' => $vuelta->tieneOkDeTaller() ? 'success' : 'warning',
+            'message' => "Combustible autorizado en el ticket {$vuelta->codigo}".($vuelta->tieneOkDeTaller() ? '.' : ', sin el OK de taller.'),
         ]);
     }
 
@@ -369,9 +380,9 @@ class AbastecimientoController extends Controller
      * Los tractos activos con sus tickets abiertos: quien registra elige el
      * ticket; si la unidad tiene uno solo, queda puesto.
      *
-     * @return list<array{id: int, placa: string, tickets: list<array{id: int, codigo: string|null, etapa: string, bloqueo: string|null, tramos: list<string>}>}>
+     * @return list<array{id: int, placa: string, tickets: list<array{id: int, codigo: string|null, etapa: string, bloqueo: string|null, aviso_taller: string|null, tramos: list<string>}>}>
      */
-    private function opcionesTractos(): array
+    private function opcionesTractos(?User $quien): array
     {
         $abiertas = Vuelta::query()
             ->whereIn('estado', [EstadoVuelta::Programada, EstadoVuelta::EnCurso])
@@ -393,7 +404,8 @@ class AbastecimientoController extends Controller
                         'id' => $vuelta->id,
                         'codigo' => $vuelta->codigo,
                         'etapa' => $vuelta->etapa(),
-                        'bloqueo' => $vuelta->bloqueoDeGastos(),
+                        'bloqueo' => $vuelta->bloqueoDeGastos($quien),
+                        'aviso_taller' => $vuelta->avisoDeTaller(),
                         // Los tramos con tope (ruta y variante elegidas):
                         // solo a esos se les puede autorizar combustible.
                         'tramos' => array_values(array_map(

@@ -56,13 +56,22 @@ function depositar(array $datos, string $rol = 'abastecimiento')
     ]);
 }
 
-it('does not deposit allowances without the workshop OK', function (): void {
-    $this->vuelta->revisiones()->delete();
+it('does not deposit allowances for a unit the workshop found unfit', function (): void {
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $this->vuelta->id]);
 
     depositar(['vuelta_id' => $this->vuelta->id, 'linea_ruta_id' => $this->viaticoMina->id, 'monto' => 143])
         ->assertSessionHasErrors('vuelta_id');
 
     expect(Viatico::query()->count())->toBe(0);
+});
+
+it('deposits allowances before the workshop reviews the unit', function (): void {
+    $this->vuelta->revisiones()->delete();
+
+    depositar(['vuelta_id' => $this->vuelta->id, 'linea_ruta_id' => $this->viaticoMina->id, 'monto' => 143])
+        ->assertSessionHasNoErrors();
+
+    expect(Viatico::query()->count())->toBe(1);
 });
 
 it('deposits a board allowance on a ticket that already has fuel at several points', function (): void {

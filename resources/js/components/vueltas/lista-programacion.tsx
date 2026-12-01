@@ -5,7 +5,7 @@ import {
     tareaSiguiente,
 } from '@/components/vueltas/siguiente-ticket';
 import { etapaDe } from '@/lib/etapas';
-import { formatearFecha } from '@/lib/format';
+import { diasDesde, formatearFecha } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { TarjetaVuelta, Vuelta } from '@/types/vueltas';
 
@@ -17,16 +17,6 @@ import type { TarjetaVuelta, Vuelta } from '@/types/vueltas';
  */
 const COLUMNAS =
     'xl:grid xl:grid-cols-[minmax(0,12rem)_7.5rem_minmax(0,13rem)_minmax(0,10rem)_minmax(13rem,1fr)_10rem] xl:items-center xl:gap-4';
-
-/** Los días completos que pasaron desde esa fecha (`AAAA-MM-DD`). */
-function diasDesde(fecha: string): number {
-    const [anio, mes, dia] = fecha.slice(0, 10).split('-').map(Number);
-    const hoy = new Date();
-    const desde = Date.UTC(anio, mes - 1, dia);
-    const hasta = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-
-    return Math.round((hasta - desde) / 86_400_000);
-}
 
 /** Cuánto lleva: cuándo sale, el día del viaje o los días en la base. */
 function tiempo(vuelta: TarjetaVuelta): string | null {

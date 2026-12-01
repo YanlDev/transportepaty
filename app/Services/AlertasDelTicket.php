@@ -81,6 +81,24 @@ class AlertasDelTicket
         );
     }
 
+    /**
+     * Se le autorizó combustible sin el OK de taller: para que la revisión
+     * que falta no se quede sin hacer.
+     */
+    public function despachadoSinOk(Vuelta $vuelta, ?User $autor): void
+    {
+        $this->alertas->avisar(
+            TipoAlerta::DespachoSinOkTaller,
+            "Ticket {$vuelta->codigo}: combustible sin el OK de taller",
+            implode("\n", array_filter([
+                $this->resumen($vuelta),
+                $vuelta->estaNoApta() ? 'Taller la dio por no apta'.($vuelta->revision?->motivo ? ": {$vuelta->revision->motivo}" : '') : 'Taller todavía no la revisó',
+            ])),
+            route('taller.index'),
+            $autor,
+        );
+    }
+
     public function salio(Vuelta $vuelta): void
     {
         $this->alertas->avisar(

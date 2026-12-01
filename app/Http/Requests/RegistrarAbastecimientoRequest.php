@@ -17,7 +17,7 @@ use Illuminate\Validation\Validator;
 /**
  * El combustible que abastecimiento autoriza (el QR de Repsol, o Kio). Nada
  * se deduce: el ticket y el tramo los elige quien registra, el ticket tiene
- * que ser de esa unidad y estar listo (OK de taller, ruta con tope), y lo
+ * que ser de esa unidad y estar listo (sin no apto de taller, ruta con tope), y lo
  * que pase del tope de sus rutas necesita motivo y permiso.
  */
 class RegistrarAbastecimientoRequest extends FormRequest
@@ -70,7 +70,7 @@ class RegistrarAbastecimientoRequest extends FormRequest
                     return;
                 }
 
-                if (($bloqueo = $vuelta->bloqueoDeGastos()) !== null) {
+                if (($bloqueo = $vuelta->bloqueoDeGastos($this->user())) !== null) {
                     $validator->errors()->add('vuelta_id', $bloqueo);
 
                     return;

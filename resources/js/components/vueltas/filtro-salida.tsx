@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
+import { ChipFiltro } from '@/components/ui/chip-filtro';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { Segmentado } from '@/components/ui/segmentado';
 
 /** El rango de días que se quiere ver (`AAAA-MM-DD` o vacío). */
 export type RangoSalida = { desde: string; hasta: string };
@@ -91,24 +92,16 @@ export function FiltroSalida({
     return (
         <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             {onCriterio ? (
-                <div className="inline-flex rounded-lg border p-0.5">
-                    {CRITERIOS.map((opcion) => (
-                        <button
-                            key={opcion.criterio}
-                            type="button"
-                            onClick={() => onCriterio(opcion.criterio)}
-                            aria-pressed={criterio === opcion.criterio}
-                            className={cn(
-                                'min-h-8 rounded-md px-2.5 text-sm transition pointer-coarse:min-h-10',
-                                criterio === opcion.criterio
-                                    ? 'bg-muted font-medium text-foreground'
-                                    : 'hover:text-foreground',
-                            )}
-                        >
-                            {opcion.titulo}
-                        </button>
-                    ))}
-                </div>
+                <Segmentado
+                    aria-label="Qué fecha se busca"
+                    variante="suave"
+                    valor={criterio}
+                    onCambiar={onCriterio}
+                    opciones={CRITERIOS.map((opcion) => ({
+                        valor: opcion.criterio,
+                        etiqueta: opcion.titulo,
+                    }))}
+                />
             ) : (
                 <span className="whitespace-nowrap">Salida</span>
             )}
@@ -140,22 +133,16 @@ export function FiltroSalida({
                     rango.hasta === atajo.rango.hasta;
 
                 return (
-                    <button
+                    <ChipFiltro
                         key={atajo.titulo}
-                        type="button"
+                        tamano="sm"
+                        activo={activo}
                         onClick={() =>
                             onCambiar(activo ? SIN_RANGO : atajo.rango)
                         }
-                        aria-pressed={activo}
-                        className={cn(
-                            'min-h-8 rounded-full border px-2.5 text-xs whitespace-nowrap transition pointer-coarse:min-h-10',
-                            activo
-                                ? 'border-primary bg-accent font-medium text-accent-foreground'
-                                : 'hover:text-foreground',
-                        )}
                     >
                         {atajo.titulo}
-                    </button>
+                    </ChipFiltro>
                 );
             })}
             {!sinRango(rango) && (

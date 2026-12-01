@@ -29,7 +29,7 @@ class ViaticoController extends Controller
             ? LineaRuta::query()->findOrFail($request->integer('linea_ruta_id'))
             : null;
 
-        if (($bloqueo = $vuelta->bloqueoDeGastos()) !== null) {
+        if (($bloqueo = $vuelta->bloqueoDeGastos($request->user())) !== null) {
             throw ValidationException::withMessages(['vuelta_id' => $bloqueo]);
         }
 

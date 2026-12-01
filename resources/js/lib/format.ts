@@ -96,3 +96,18 @@ export function haceCuanto(fecha: string): string {
 
     return horas < 48 ? 'ayer' : formatearFecha(fecha);
 }
+
+/** Para comparar placas y códigos sin importar guiones ni mayúsculas. */
+export function sinGuion(texto: string): string {
+    return texto.toLowerCase().replace(/-/g, '');
+}
+
+/** Los días completos que pasaron desde esa fecha (`AAAA-MM-DD`). */
+export function diasDesde(fecha: string): number {
+    const [anio, mes, dia] = fecha.slice(0, 10).split('-').map(Number);
+    const hoy = new Date();
+    const desde = Date.UTC(anio, mes - 1, dia);
+    const hasta = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+
+    return Math.round((hasta - desde) / 86_400_000);
+}

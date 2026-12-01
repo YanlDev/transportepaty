@@ -27,18 +27,12 @@ import {
 import { PedirTrabajoDialog } from '@/components/taller/pedir-trabajo-dialog';
 import { RevisionTallerDialog } from '@/components/taller/revision-taller-dialog';
 import { Button } from '@/components/ui/button';
+import { EstadoVacio } from '@/components/ui/estado-vacio';
 import { Input } from '@/components/ui/input';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
+import { TablaDatos, Truncado } from '@/components/ui/tabla-datos';
 import { EtapaBadge } from '@/components/vueltas/etapa-badge';
 import { usePermisos } from '@/hooks/use-permisos';
-import { formatearFecha, formatearPlaca } from '@/lib/format';
+import { formatearFecha, formatearPlaca, sinGuion } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { create as nuevoVale } from '@/routes/almacen/salidas';
 import {
@@ -67,7 +61,11 @@ type Ticket = {
     conductor: string | null;
     inicio: string | null;
     etapa: EtapaVuelta;
+    /** Las zonas por las que pasa: «Juliaca → Mina → Pisco». */
     ruta: string | null;
+    /** Las rutas elegidas para la ida y para la vuelta, por su nombre. */
+    ida: string | null;
+    vuelta: string | null;
     revision: RevisionTaller | null;
     anteriores: RevisionTaller[];
     revisable: boolean;
@@ -111,8 +109,6 @@ type Props = {
         gestionar_ordenes: boolean;
     };
 };
-
-const sinGuion = (texto: string) => texto.toLowerCase().replace(/-/g, '');
 
 /**
  * Las tres bandejas en el orden en que se trabajan: lo que nadie revisó, lo
@@ -177,7 +173,14 @@ function TarjetaTaller({
             </div>
 
             <div className="text-sm">
-                <p className="font-medium">{ticket.ruta ?? 'Sin ruta'}</p>
+                <p className="font-medium">
+                    {ticket.ida ?? ticket.ruta ?? 'Sin ruta'}
+                </p>
+                {ticket.vuelta && (
+                    <p className="text-muted-foreground">
+                        Vuelve con {ticket.vuelta}
+                    </p>
+                )}
                 <p className="text-muted-foreground">
                     Sale {formatearFecha(ticket.inicio)} ·{' '}
                     {ticket.conductor ?? 'Sin conductor'}
@@ -253,6 +256,7 @@ export default function Taller({
 }: Props) {
     const [kmDe, setKmDe] = useState<number | null>(null);
     const [buscar, setBuscar] = useState('');
+    const [verAptos, setVerAptos] = useState(false);
     const [revisando, setRevisando] = useState<{
         ticket: Ticket;
         resultado?: 'apto' | 'no_apto';
@@ -309,6 +313,28 @@ export default function Taller({
 
     const bandeja = (grupo: (typeof GRUPOS)[number]) => {
         const lista = filtrados.filter(grupo.filtro);
+        // Los aptos ya no piden nada: se abren solo si se quieren mirar (o
+        // si se está buscando una placa).
+        const plegada =
+            grupo.clave === 'apto' && !verAptos && buscar.trim() === '';
+
+        if (plegada) {
+            return (
+                <section key={grupo.clave}>
+                    <button
+                        type="button"
+                        onClick={() => setVerAptos(true)}
+                        className="flex min-h-9 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+                    >
+                        <ChevronRight className="size-4" />
+                        {grupo.titulo}
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">
+                            {lista.length}
+                        </span>
+                    </button>
+                </section>
+            );
+        }
 
         return (
             <section key={grupo.clave} className="flex flex-col gap-2">
@@ -325,17 +351,14 @@ export default function Taller({
                         {lista.length}
                     </span>
                 </h2>
-                {/* En el celular: una tarjeta por unidad, con los
-                            botones grandes para el patio. */}
-                <div className="flex flex-col gap-2 md:hidden">
-                    {lista.length === 0 && (
-                        <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-                            {grupo.vacio}
-                        </p>
-                    )}
-                    {lista.map((ticket) => (
+                <TablaDatos
+                    filas={lista}
+                    clave={(ticket) => ticket.id}
+                    vacio={grupo.vacio}
+                    // En el celular: una tarjeta por unidad, con los botones
+                    // grandes para el patio.
+                    tarjeta={(ticket) => (
                         <TarjetaTaller
-                            key={ticket.id}
                             ticket={ticket}
                             grupo={grupo.clave}
                             verUnidad={puede.ver_unidad}
@@ -343,119 +366,143 @@ export default function Taller({
                                 setRevisando({ ticket, resultado })
                             }
                         />
-                    ))}
-                </div>
-                <div className="overflow-x-auto rounded-xl border bg-card max-md:hidden">
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                <TableHead>Unidad</TableHead>
-                                <TableHead>Ticket</TableHead>
-                                <TableHead>Sale</TableHead>
-                                <TableHead>Ruta</TableHead>
-                                <TableHead>Conductor</TableHead>
-                                <TableHead>Taller</TableHead>
-                                <TableHead className="w-0" />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {lista.length === 0 && (
-                                <TableRow className="hover:bg-transparent">
-                                    <TableCell
-                                        colSpan={7}
-                                        className="py-5 text-center text-sm text-muted-foreground"
+                    )}
+                    columnas={[
+                        {
+                            clave: 'unidad',
+                            titulo: 'Unidad',
+                            ancho: 'w-36',
+                            celda: (ticket) => (
+                                <>
+                                    <Placa placa={ticket.placa} />
+                                    {ticket.carreta && (
+                                        <span className="mt-1 block font-mono text-xs text-muted-foreground">
+                                            {formatearPlaca(ticket.carreta)}
+                                        </span>
+                                    )}
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'ticket',
+                            titulo: 'Ticket',
+                            ancho: 'w-32',
+                            celda: (ticket) => (
+                                <>
+                                    <Link
+                                        href={vueltas.show(ticket.id).url}
+                                        className="font-mono text-xs underline-offset-2 hover:underline"
                                     >
-                                        {grupo.vacio}
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                            {lista.map((ticket) => (
-                                <TableRow key={ticket.id}>
-                                    <TableCell className="whitespace-nowrap">
-                                        <Placa placa={ticket.placa} />
-                                        {ticket.carreta && (
-                                            <span className="mt-1 block font-mono text-xs text-muted-foreground">
-                                                {formatearPlaca(ticket.carreta)}
-                                            </span>
-                                        )}
-                                        <AvisosUnidad
-                                            avisos={ticket.avisos}
-                                            className="mt-1.5 max-w-64"
-                                        />
-                                    </TableCell>
-                                    <TableCell className="font-mono text-xs">
-                                        <Link
-                                            href={vueltas.show(ticket.id).url}
-                                            className="underline-offset-2 hover:underline"
+                                        {ticket.codigo}
+                                    </Link>
+                                    <span className="block text-xs text-muted-foreground">
+                                        Sale {formatearFecha(ticket.inicio)}
+                                    </span>
+                                    <EtapaBadge
+                                        etapa={ticket.etapa}
+                                        className="mt-1"
+                                    />
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'carga',
+                            titulo: 'Con qué va',
+                            className: 'text-sm',
+                            celda: (ticket) => (
+                                <>
+                                    <Truncado className="font-medium">
+                                        {ticket.ida ?? ticket.ruta}
+                                    </Truncado>
+                                    {ticket.vuelta && (
+                                        <Truncado className="text-xs text-muted-foreground">
+                                            {`Vuelve con ${ticket.vuelta}`}
+                                        </Truncado>
+                                    )}
+                                    {ticket.ida && ticket.ruta && (
+                                        <Truncado className="text-xs text-muted-foreground">
+                                            {ticket.ruta}
+                                        </Truncado>
+                                    )}
+                                    <AvisosUnidad
+                                        avisos={ticket.avisos}
+                                        className="mt-1.5"
+                                    />
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'conductor',
+                            titulo: 'Conductor',
+                            ancho: 'w-[18%]',
+                            className: 'text-sm',
+                            celda: (ticket) => ticket.conductor ?? '—',
+                        },
+                        {
+                            clave: 'taller',
+                            titulo: 'Taller',
+                            ancho: 'w-[24%]',
+                            celda: (ticket) => (
+                                <>
+                                    <EstadoTallerBadge
+                                        revision={ticket.revision}
+                                        corto
+                                    />
+                                    {ticket.revision?.resultado ===
+                                        'no_apto' && (
+                                        <span
+                                            className="mt-1 line-clamp-2 text-xs whitespace-normal text-muted-foreground"
+                                            title={
+                                                ticket.revision.motivo ??
+                                                undefined
+                                            }
                                         >
-                                            {ticket.codigo}
-                                        </Link>
-                                    </TableCell>
-                                    <TableCell className="whitespace-nowrap">
-                                        {formatearFecha(ticket.inicio)}
-                                        <EtapaBadge
-                                            etapa={ticket.etapa}
-                                            className="mt-1"
-                                        />
-                                    </TableCell>
-                                    <TableCell className="text-sm">
-                                        {ticket.ruta ?? '—'}
-                                    </TableCell>
-                                    <TableCell className="text-sm">
-                                        {ticket.conductor ?? '—'}
-                                    </TableCell>
-                                    <TableCell className="max-w-72">
-                                        <EstadoTallerBadge
-                                            revision={ticket.revision}
-                                            corto
-                                        />
-                                        {ticket.revision?.resultado ===
-                                            'no_apto' && (
-                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                {ticket.revision
-                                                    .disponible_estimado &&
-                                                    `Lista ${fechaHoraTaller(ticket.revision.disponible_estimado)} · `}
-                                                {ticket.revision.motivo}
-                                            </span>
-                                        )}
-                                        {ticket.revision?.resultado ===
-                                            'apto' && (
-                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                {ticket.revision.por} ·{' '}
-                                                {fechaHoraTaller(
-                                                    ticket.revision.en,
-                                                )}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        {ticket.revisable && (
-                                            <Button
-                                                size="sm"
-                                                variant={
-                                                    grupo.clave === 'apto'
-                                                        ? 'ghost'
-                                                        : 'default'
-                                                }
-                                                onClick={() =>
-                                                    setRevisando({
-                                                        ticket,
-                                                    })
-                                                }
-                                            >
-                                                {grupo.clave === 'por_revisar'
-                                                    ? 'Revisar'
-                                                    : grupo.clave === 'no_apto'
-                                                      ? 'Actualizar'
-                                                      : 'Revisar de nuevo'}
-                                            </Button>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+                                            {ticket.revision
+                                                .disponible_estimado &&
+                                                `Lista ${fechaHoraTaller(ticket.revision.disponible_estimado)} · `}
+                                            {ticket.revision.motivo}
+                                        </span>
+                                    )}
+                                    {ticket.revision?.resultado === 'apto' && (
+                                        <Truncado className="mt-1 text-xs text-muted-foreground">
+                                            {fechaHoraTaller(
+                                                ticket.revision.en,
+                                            ) +
+                                                (ticket.revision.kilometraje !==
+                                                null
+                                                    ? ` · ${ticket.revision.kilometraje.toLocaleString('es-PE')} km`
+                                                    : '')}
+                                        </Truncado>
+                                    )}
+                                </>
+                            ),
+                        },
+                        {
+                            clave: 'accion',
+                            ancho: 'w-36',
+                            alinear: 'derecha',
+                            conAcciones: true,
+                            celda: (ticket) =>
+                                ticket.revisable && (
+                                    <Button
+                                        size="sm"
+                                        variant={
+                                            grupo.clave === 'apto'
+                                                ? 'ghost'
+                                                : 'default'
+                                        }
+                                        onClick={() => setRevisando({ ticket })}
+                                    >
+                                        {grupo.clave === 'por_revisar'
+                                            ? 'Revisar'
+                                            : grupo.clave === 'no_apto'
+                                              ? 'Actualizar'
+                                              : 'Revisar de nuevo'}
+                                    </Button>
+                                ),
+                        },
+                    ]}
+                />
             </section>
         );
     };
@@ -520,9 +567,9 @@ export default function Taller({
                         )}
                     </div>
                     {ordenes.length === 0 ? (
-                        <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                        <EstadoVacio tamano="sm">
                             No hay órdenes de trabajo abiertas.
-                        </p>
+                        </EstadoVacio>
                     ) : (
                         <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                             {ordenes.map((orden) => (
