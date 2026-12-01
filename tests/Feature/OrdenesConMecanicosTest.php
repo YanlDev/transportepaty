@@ -119,6 +119,30 @@ it('assigns one or several mechanics with a responsible and a task list', functi
         ->and($orden->tareas->pluck('descripcion')->all())->toBe(['Desmontar ruedas', 'Cambiar zapatas']);
 });
 
+it('says where the unit is when the work is done away from the base, and the mechanic sees it', function (): void {
+    actingAs($this->taller)
+        ->post(route('mantenimiento.ordenes.store'), datosDeOrden($this->tracto, [
+            'ubicacion' => 'Arequipa, taller de la marca',
+            'mecanicos' => [$this->mecanico->id],
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $orden = OrdenTrabajo::query()->sole();
+
+    expect($orden->ubicacion)->toBe('Arequipa, taller de la marca');
+
+    actingAs($this->mecanico)
+        ->get(route('mis-ordenes.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('por_hacer.0.ubicacion', 'Arequipa, taller de la marca'));
+
+    // De vuelta en la base, la ubicación se borra.
+    actingAs($this->taller)
+        ->put(route('mantenimiento.ordenes.update', $orden), datosDeOrden($this->tracto, ['ubicacion' => '']))
+        ->assertSessionHasNoErrors();
+
+    expect($orden->refresh()->ubicacion)->toBeNull();
+});
+
 it('does not assign someone who is not a mechanic', function (): void {
     actingAs($this->taller)
         ->post(route('mantenimiento.ordenes.store'), datosDeOrden($this->tracto, ['mecanicos' => [actorConRol('rrhh')->id]]))

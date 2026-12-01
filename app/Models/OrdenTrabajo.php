@@ -42,6 +42,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property int|null $servicio_mantenimiento_id
  * @property EstadoOrdenTrabajo $estado
  * @property PrioridadOrden $prioridad
+ * @property string|null $ubicacion Dónde está la unidad si no está en la base; null = en la base.
  * @property Carbon|null $requerimiento_at
  * @property int|null $requerimiento_por
  * @property int|null $requerimiento_registrado_por
@@ -77,6 +78,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'servicio_mantenimiento_id',
     'estado',
     'prioridad',
+    'ubicacion',
     'requerimiento_at',
     'requerimiento_por',
     'requerimiento_registrado_por',

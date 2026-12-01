@@ -65,6 +65,7 @@ type Inicial = {
     observacion?: string | null;
     justificacion_materiales?: string | null;
     prioridad?: string;
+    ubicacion?: string | null;
     mecanicos?: number[];
     responsable_id?: number | null;
     tareas?: { id: number | null; descripcion: string }[];
@@ -132,12 +133,19 @@ type Formulario = {
     observacion: string;
     justificacion_materiales: string;
     prioridad: string;
+    ubicacion: string;
     mecanicos: number[];
     responsable_id: number | null;
     tareas: { id: number | null; descripcion: string }[];
     fotos_antes: File[];
     fotos_despues: File[];
 };
+
+/** Dónde se hace el trabajo: en la base o donde quedó la unidad. */
+const LUGARES: EnumOption[] = [
+    { value: 'base', label: 'En la base (Juliaca)' },
+    { value: 'fuera', label: 'Fuera de la base' },
+];
 
 /** Los tres momentos de una orden, en el orden en que pasan en el taller. */
 const PASOS = ['Unidad y servicio', 'Trabajo', 'Cierre'];
@@ -150,6 +158,7 @@ const PASO_DE_CAMPO: Record<string, number> = {
     fecha: 0,
     kilometraje: 0,
     prioridad: 0,
+    ubicacion: 0,
     trabajo: 1,
     tecnico: 1,
     mecanicos: 1,
@@ -235,12 +244,18 @@ export default function OrdenTrabajo({
             observacion: inicial.observacion ?? '',
             justificacion_materiales: inicial.justificacion_materiales ?? '',
             prioridad: inicial.prioridad ?? 'normal',
+            ubicacion: inicial.ubicacion ?? '',
             mecanicos: inicial.mecanicos ?? [],
             responsable_id: inicial.responsable_id ?? null,
             tareas: inicial.tareas ?? [],
             fotos_antes: [],
             fotos_despues: [],
         });
+
+    // La unidad está en la base salvo que se diga dónde.
+    const [fueraDeBase, setFueraDeBase] = useState(
+        (inicial.ubicacion ?? '') !== '',
+    );
 
     const tracto = tractos.find((opcion) => opcion.id === data.vehiculo_id);
     const delPlan = tracto?.marca ? (servicios[tracto.marca] ?? []) : [];
@@ -603,6 +618,44 @@ export default function OrdenTrabajo({
                             valor={data.prioridad}
                             onCambio={(valor) => setData('prioridad', valor)}
                         />
+
+                        {/* Un correctivo puede ser para una unidad que está
+                            en ruta: se dice dónde, para no buscarla en el
+                            patio. */}
+                        <Segmentado
+                            etiqueta="Dónde está la unidad"
+                            opciones={LUGARES}
+                            valor={fueraDeBase ? 'fuera' : 'base'}
+                            onCambio={(valor) => {
+                                setFueraDeBase(valor === 'fuera');
+
+                                if (valor === 'base') {
+                                    setData('ubicacion', '');
+                                }
+                            }}
+                        />
+                        {fueraDeBase && (
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="orden-ubicacion">
+                                    Lugar donde está
+                                </Label>
+                                <Input
+                                    id="orden-ubicacion"
+                                    className="h-11"
+                                    maxLength={150}
+                                    autoFocus
+                                    placeholder="Arequipa, taller de la marca; km 80 de la vía a Pisco…"
+                                    value={data.ubicacion}
+                                    onChange={(evento) =>
+                                        setData(
+                                            'ubicacion',
+                                            evento.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError message={errors.ubicacion} />
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="grid gap-1.5">

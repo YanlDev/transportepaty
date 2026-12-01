@@ -285,6 +285,8 @@ export type OrdenDeMecanico = {
     estado: string;
     estado_label: string;
     urgente: boolean;
+    /** Dónde está la unidad si no está en la base. */
+    ubicacion: string | null;
     fecha: string;
     trabajo: string;
     tareas_total: number;

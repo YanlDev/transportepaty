@@ -39,6 +39,7 @@ import { SelectorFotos } from '@/components/mantenimiento/selector-fotos';
 import { EstadoOrden } from '@/components/ordenes/estado-orden';
 import { GaleriaFotos } from '@/components/ordenes/galeria-fotos';
 import { LineaDeTiempo } from '@/components/ordenes/linea-de-tiempo';
+import { UbicacionOrden } from '@/components/ordenes/ubicacion-orden';
 import { Placa } from '@/components/placa';
 import { SelectorBuscable } from '@/components/selector-buscable';
 import { Button } from '@/components/ui/button';
@@ -185,6 +186,7 @@ export default function OrdenDeMecanicoPagina({
                                 Urgente
                             </span>
                         )}
+                        <UbicacionOrden ubicacion={orden.ubicacion} />
                         <span>
                             {orden.tipo_unidad}
                             {orden.marca && ` ${orden.marca}`}

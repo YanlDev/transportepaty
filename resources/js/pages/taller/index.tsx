@@ -17,6 +17,7 @@ import vueltas from '@/actions/App/Http/Controllers/VueltaController';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { RegistrarKmDialog } from '@/components/mantenimiento/registrar-km-dialog';
 import { EstadoOrden } from '@/components/ordenes/estado-orden';
+import { UbicacionOrden } from '@/components/ordenes/ubicacion-orden';
 import { Placa } from '@/components/placa';
 import { AvisosUnidad } from '@/components/taller/avisos-unidad';
 import type { AvisoTaller } from '@/components/taller/avisos-unidad';
@@ -82,6 +83,8 @@ type OrdenAbierta = {
     estado: string;
     estado_valor: string;
     urgente: boolean;
+    /** Dónde está la unidad si no está en la base. */
+    ubicacion: string | null;
     mecanicos: string[];
     /** Quién la pidió, mientras sea una solicitud. */
     solicitante: string | null;
@@ -596,6 +599,9 @@ export default function Taller({
                                                         Urgente
                                                     </span>
                                                 )}
+                                                <UbicacionOrden
+                                                    ubicacion={orden.ubicacion}
+                                                />
                                             </span>
                                             {orden.trabajo && (
                                                 <span className="truncate text-xs text-muted-foreground">

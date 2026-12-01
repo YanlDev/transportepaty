@@ -8,6 +8,7 @@ import {
     index,
 } from '@/actions/App/Http/Controllers/OrdenTrabajoController';
 import { EstadoOrden } from '@/components/ordenes/estado-orden';
+import { UbicacionOrden } from '@/components/ordenes/ubicacion-orden';
 import { Placa } from '@/components/placa';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,8 @@ type Orden = {
     estado: string;
     estado_label: string;
     urgente: boolean;
+    /** Dónde está la unidad si no está en la base. */
+    ubicacion: string | null;
     fecha: string;
     trabajo: string;
     mecanicos: string[];
@@ -236,6 +239,7 @@ function Fila({ orden, editable }: { orden: Orden; editable: boolean }) {
                             Urgente
                         </span>
                     )}
+                    <UbicacionOrden ubicacion={orden.ubicacion} />
                 </span>
                 <span className="line-clamp-2 text-muted-foreground">
                     {orden.trabajo}

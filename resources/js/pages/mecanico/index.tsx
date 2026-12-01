@@ -2,6 +2,7 @@ import { Head, Link, setLayoutProps, usePoll } from '@inertiajs/react';
 import { ChevronRight, CircleCheck, TriangleAlert, Users } from 'lucide-react';
 import { show } from '@/actions/App/Http/Controllers/MisOrdenesController';
 import { EstadoOrden } from '@/components/ordenes/estado-orden';
+import { UbicacionOrden } from '@/components/ordenes/ubicacion-orden';
 import { Placa } from '@/components/placa';
 import { formatearFecha } from '@/lib/format';
 import type { OrdenDeMecanico } from '@/types/mantenimiento';
@@ -165,6 +166,7 @@ function Tarjeta({ orden }: { orden: OrdenDeMecanico }) {
                         Urgente
                     </span>
                 )}
+                <UbicacionOrden ubicacion={orden.ubicacion} />
                 {orden.tareas_total > 0 && (
                     <span className="text-muted-foreground tabular-nums">
                         {orden.tareas_hechas} de {orden.tareas_total} tareas

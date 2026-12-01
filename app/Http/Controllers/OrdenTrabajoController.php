@@ -95,6 +95,7 @@ class OrdenTrabajoController extends Controller
                 'estado' => $orden->estaAnulado() ? 'anulada' : $orden->estado->value,
                 'estado_label' => $orden->estaAnulado() ? 'Anulada' : $orden->estado->label(),
                 'urgente' => $orden->prioridad === PrioridadOrden::Urgente,
+                'ubicacion' => $orden->ubicacion,
                 'fecha' => $orden->fecha->toDateString(),
                 'trabajo' => $orden->trabajo,
                 'mecanicos' => $orden->mecanicos->pluck('name')->all(),
@@ -145,6 +146,7 @@ class OrdenTrabajoController extends Controller
                 // requerimiento y operaciones lo aprueba.
                 'estado' => EstadoOrdenTrabajo::Solicitada->value,
                 'prioridad' => PrioridadOrden::Normal->value,
+                'ubicacion' => null,
                 'mecanicos' => [],
                 'responsable_id' => null,
                 'tareas' => [],
@@ -234,6 +236,7 @@ class OrdenTrabajoController extends Controller
                 'observacion' => $orden->observacion,
                 'justificacion_materiales' => $orden->justificacion_materiales,
                 'prioridad' => $orden->prioridad->value,
+                'ubicacion' => $orden->ubicacion,
                 'mecanicos' => $orden->mecanicos->modelKeys(),
                 'responsable_id' => $orden->mecanicos->first(fn (User $mecanico): bool => (bool) $mecanico->pivot->responsable)?->id,
                 'tareas' => $orden->tareas

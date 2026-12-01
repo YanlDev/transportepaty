@@ -341,6 +341,7 @@ class MisOrdenesController extends Controller
             'estado' => $orden->estado->value,
             'estado_label' => $orden->estado->label(),
             'urgente' => $orden->prioridad === PrioridadOrden::Urgente,
+            'ubicacion' => $orden->ubicacion,
             'fecha' => $orden->fecha->toDateString(),
             'trabajo' => $orden->trabajo,
             'tareas_total' => (int) ($orden->tareas_count ?? 0),

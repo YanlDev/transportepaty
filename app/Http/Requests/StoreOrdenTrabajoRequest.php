@@ -60,6 +60,8 @@ class StoreOrdenTrabajoRequest extends FormRequest
             ],
             'estado' => ['required', Rule::in($this->estadosElegibles())],
             'prioridad' => ['nullable', Rule::enum(PrioridadOrden::class)],
+            // Dónde está la unidad si no está en la base; vacío = en la base.
+            'ubicacion' => ['nullable', 'string', 'max:150'],
             // A quién se le asigna: uno o varios mecánicos, con su usuario.
             // Una pre-orden es para un mecánico: sin él nadie arma el
             // requerimiento.

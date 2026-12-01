@@ -58,6 +58,7 @@ class AvisosDeTaller
                 'estado' => $orden->estado->label(),
                 'estado_valor' => $orden->estado->value,
                 'urgente' => $orden->prioridad === PrioridadOrden::Urgente,
+                'ubicacion' => $orden->ubicacion,
                 'mecanicos' => $orden->mecanicos->pluck('name')->all(),
                 'solicitante' => $orden->estado === EstadoOrdenTrabajo::Solicitada ? $orden->creador?->name : null,
                 'fecha' => $orden->fecha->toDateString(),
