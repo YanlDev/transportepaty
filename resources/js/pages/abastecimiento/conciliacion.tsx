@@ -104,7 +104,7 @@ export default function ConciliacionCombustible({
 
             <EncabezadoPantalla
                 titulo="Conciliación de combustible"
-                descripcion="Lo autorizado contra los vouchers, por grifo: para cruzar con el estado de cuenta de Repsol."
+                descripcion="Lo cargado y lo que costó, por grifo: para cruzar con el estado de cuenta de Repsol."
                 icono={Scale}
                 acciones={
                     <Input
@@ -127,16 +127,12 @@ export default function ConciliacionCombustible({
             />
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                <Dato titulo="Autorizado" valor={galones(totales.autorizado)} />
-                <Dato
-                    titulo="Despachado (vouchers)"
-                    valor={galones(totales.despachado)}
-                />
+                <Dato titulo="Registrado" valor={galones(totales.autorizado)} />
+                <Dato titulo="Cargado" valor={galones(totales.despachado)} />
                 <Dato titulo="Importe" valor={soles(totales.importe)} />
                 <Dato
                     titulo="Sin voucher"
                     valor={String(totales.sin_voucher)}
-                    alerta={totales.sin_voucher > 0}
                 />
                 <Dato titulo="Anulados" valor={String(totales.anulados)} />
             </div>
@@ -149,17 +145,20 @@ export default function ConciliacionCombustible({
                             <TableRow className="hover:bg-transparent">
                                 <TableHead>Punto</TableHead>
                                 <TableHead className="text-right">
-                                    Autorizaciones
+                                    Cargas
                                 </TableHead>
                                 <TableHead className="text-right">
-                                    Autorizado
-                                </TableHead>
-                                <TableHead className="text-right">
-                                    Despachado
+                                    Registrado
                                 </TableHead>
                                 <TableHead
                                     className="text-right"
-                                    title="Despachado menos autorizado, solo de los que tienen voucher"
+                                    title="El voucher si lo tiene; si no, lo registrado"
+                                >
+                                    Cargado
+                                </TableHead>
+                                <TableHead
+                                    className="text-right"
+                                    title="Voucher menos registrado, solo de los que tienen voucher"
                                 >
                                     Diferencia
                                 </TableHead>
@@ -181,7 +180,7 @@ export default function ConciliacionCombustible({
                                         colSpan={8}
                                         className="py-6 text-center text-sm text-muted-foreground"
                                     >
-                                        No se autorizó combustible este mes.
+                                        No se registró combustible este mes.
                                     </TableCell>
                                 </TableRow>
                             )}
@@ -216,13 +215,7 @@ export default function ConciliacionCombustible({
                                     <TableCell className="text-right tabular-nums">
                                         {soles(fila.importe)}
                                     </TableCell>
-                                    <TableCell
-                                        className={cn(
-                                            'text-right tabular-nums',
-                                            fila.sin_voucher > 0 &&
-                                                'text-amber-700 dark:text-amber-400',
-                                        )}
-                                    >
+                                    <TableCell className="text-right text-muted-foreground tabular-nums">
                                         {fila.sin_voucher}
                                     </TableCell>
                                 </TableRow>
@@ -235,7 +228,7 @@ export default function ConciliacionCombustible({
             <div className="grid gap-6 lg:grid-cols-2">
                 <section className="flex flex-col gap-3">
                     <h2 className="text-sm font-semibold">
-                        Autorizado sin voucher
+                        Cargas sin voucher
                     </h2>
                     <div className="overflow-x-auto rounded-xl border bg-card">
                         <Table>
@@ -257,7 +250,7 @@ export default function ConciliacionCombustible({
                                             colSpan={5}
                                             className="py-6 text-center text-sm text-muted-foreground"
                                         >
-                                            Todo lo autorizado tiene su voucher.
+                                            Todas las cargas tienen su voucher.
                                         </TableCell>
                                     </TableRow>
                                 )}

@@ -670,8 +670,8 @@ export default function ExpedienteTicket({
                                 detalle={
                                     liquidacion.combustible.estimado !==
                                     liquidacion.combustible.importe
-                                        ? `${soles(liquidacion.combustible.importe)} con voucher; el resto, estimado por el precio autorizado`
-                                        : `${galones(liquidacion.combustible.autorizado)} autorizados · ${galones(liquidacion.combustible.despachado)} despachados`
+                                        ? `${soles(liquidacion.combustible.importe)} con voucher; el resto, lo registrado por su precio`
+                                        : `${galones(liquidacion.combustible.autorizado)} registrados · ${galones(liquidacion.combustible.despachado)} cargados`
                                 }
                             />
                             <Tarjeta

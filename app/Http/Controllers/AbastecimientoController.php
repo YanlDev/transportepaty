@@ -19,6 +19,7 @@ use App\Models\VarianteRuta;
 use App\Models\Vehiculo;
 use App\Models\Vuelta;
 use App\Services\AlertasDelTicket;
+use App\Services\CostumbreDeCarga;
 use App\Services\DotacionVuelta;
 use App\Services\FileUploadService;
 use App\Services\GastosDelTicket;
@@ -33,16 +34,19 @@ use Inertia\Response;
 
 /**
  * El tablero de abastecimiento: cada ticket abierto con las rutas de cada
- * tramo (lo autorizado), lo que ya se le autorizó, lo que le falta y lo que de verdad
- * se despachó; y el registro de lo que se autoriza por el QR de Repsol (o en
- * Kio).
+ * tramo (su tope), lo que ya cargó y lo que le falta; y el registro de cada
+ * carga (por el QR de Repsol, o en Kio) en un solo paso. El voucher, con los
+ * galones exactos, el kilometraje y la foto, es opcional.
  */
 class AbastecimientoController extends Controller
 {
     /** Cuántos registros recientes se muestran debajo del tablero. */
     private const RECIENTES = 40;
 
-    public function __construct(private readonly GastosDelTicket $gastos) {}
+    public function __construct(
+        private readonly GastosDelTicket $gastos,
+        private readonly CostumbreDeCarga $costumbre,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -89,7 +93,7 @@ class AbastecimientoController extends Controller
                     // se compara contra este antes de guardar.
                     'ultimo_km' => $ultimosKm[$vuelta->tracto_id] ?? null,
                     'recorrido' => $this->recorrido($vuelta),
-                    ...$gastos[$vuelta->id],
+                    ...$this->conLoQueSeSueleCargar($vuelta, $gastos[$vuelta->id]),
                 ])
                 ->all(),
             'recientes' => Abastecimiento::query()
@@ -109,8 +113,9 @@ class AbastecimientoController extends Controller
                     'sentido' => $abastecimiento->sentido?->value,
                     'galones' => (float) $abastecimiento->galones,
                     'galones_despachados' => $abastecimiento->galones_despachados === null ? null : (float) $abastecimiento->galones_despachados,
-                    'precio_galon' => $abastecimiento->precio_galon === null ? null : (float) $abastecimiento->precio_galon,
-                    'importe' => $abastecimiento->importe === null ? null : (float) $abastecimiento->importe,
+                    // Sin voucher, el precio con que se registró y su costo.
+                    'precio_galon' => ($precio = $abastecimiento->precio_galon ?? $abastecimiento->precio_autorizado) === null ? null : (float) $precio,
+                    'importe' => $abastecimiento->costo(),
                     'anulado' => $abastecimiento->estaAnulado(),
                     'observacion' => $abastecimiento->observacion,
                     'registrado_por' => $abastecimiento->registradoPor?->name,
@@ -149,7 +154,7 @@ class AbastecimientoController extends Controller
 
         return back()->with('toast', [
             'type' => $vuelta->tieneOkDeTaller() ? 'success' : 'warning',
-            'message' => "Combustible autorizado en el ticket {$vuelta->codigo}".($vuelta->tieneOkDeTaller() ? '.' : ', sin el OK de taller.'),
+            'message' => "Combustible registrado en el ticket {$vuelta->codigo}".($vuelta->tieneOkDeTaller() ? '.' : ', sin el OK de taller.'),
         ]);
     }
 
@@ -298,6 +303,27 @@ class AbastecimientoController extends Controller
         $dotacion->elegirVariante($rutaVuelta, $variante, $request->user());
 
         return back()->with('toast', ['type' => 'success', 'message' => "«{$rutaVuelta->nombre}»: {$variante->nombre}."]);
+    }
+
+    /**
+     * A cada tramo, el grifo y los galones que se suelen cargar en su
+     * siguiente carga: es lo que el formulario de la fila deja propuesto.
+     *
+     * @param  array<string, mixed>  $gastos
+     * @return array<string, mixed>
+     */
+    private function conLoQueSeSueleCargar(Vuelta $vuelta, array $gastos): array
+    {
+        $gastos['tramos'] = array_map(function (array $tramo) use ($vuelta, $gastos): array {
+            $yaCargadas = count(array_filter(
+                $gastos['abastecimientos'],
+                fn (array $registro): bool => $registro['anulado'] === null && $registro['sentido'] === $tramo['sentido'],
+            ));
+
+            return [...$tramo, 'sugerencia' => $this->costumbre->siguiente($vuelta, SentidoTramo::from($tramo['sentido']), $yaCargadas)];
+        }, $gastos['tramos']);
+
+        return $gastos;
     }
 
     /**

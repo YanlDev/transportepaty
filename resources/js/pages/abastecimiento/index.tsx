@@ -1,5 +1,12 @@
 import { Head, Link, setLayoutProps } from '@inertiajs/react';
-import { CircleCheck, Fuel, Scale, Search, Settings } from 'lucide-react';
+import {
+    CircleCheck,
+    Fuel,
+    Scale,
+    Search,
+    Settings,
+    Wallet,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import abastecimiento from '@/actions/App/Http/Controllers/AbastecimientoController';
 import conciliacion from '@/actions/App/Http/Controllers/ConciliacionCombustibleController';
@@ -10,6 +17,7 @@ import {
     galones,
     soles,
 } from '@/components/abastecimiento/barra-combustible';
+import { CargaRapida } from '@/components/abastecimiento/carga-rapida';
 import {
     ColaDeTrabajo,
     cuentaDePendientes,
@@ -68,6 +76,7 @@ import type {
     PuntoRegistro,
     RegistroAbastecimiento,
     TractoAbastecimiento,
+    TramoCombustible,
     VueltaAbastecimiento,
 } from '@/types/abastecimiento';
 
@@ -133,8 +142,8 @@ function BarraViaticos({ vuelta }: { vuelta: VueltaAbastecimiento }) {
 }
 
 /**
- * Lo que falta en total: el tope de cada tramo menos lo autorizado. null si
- * algún tramo no tiene su tarjeta confirmada (o tiene galones por definir).
+ * Lo que falta en total: el tope de cada tramo menos lo cargado. null si
+ * algún tramo no tiene tope (falta la variante o hay galones por definir).
  */
 function faltaTotal(vuelta: VueltaAbastecimiento): number | null {
     if (vuelta.tramos.some((tramo) => tramo.falta === null)) {
@@ -180,8 +189,9 @@ function loQueSigue(
         };
     }
 
+    // El voucher es opcional: solo detiene el tanque full sin sus galones.
     if (vuelta.despachos_pendientes > 0) {
-        return { texto: 'Voucher', tono: 'detenido' };
+        return { texto: 'Galones del full', tono: 'detenido' };
     }
 
     if (tramo && tramo.rutas.length > 0 && !tramo.confirmada) {
@@ -189,7 +199,7 @@ function loQueSigue(
     }
 
     if (tramo && (tramo.falta ?? 0) > 0) {
-        return { texto: 'Autorizar', tono: 'accion' };
+        return { texto: 'Cargar', tono: 'accion' };
     }
 
     if (vuelta.viatico_pendiente > 0) {
@@ -201,6 +211,72 @@ function loQueSigue(
     }
 
     return { texto: 'Al día', tono: 'listo' };
+}
+
+/**
+ * El tramo, si se le puede cargar ahí mismo: con tope y sin un tanque full
+ * esperando sus galones. Si no, hay algo que resolver antes en la ficha.
+ */
+function tramoListo(
+    vuelta: VueltaAbastecimiento,
+    sentido: 'ida' | 'regreso',
+): TramoCombustible | null {
+    const tramo = vuelta.tramos.find((opcion) => opcion.sentido === sentido);
+
+    return tramo &&
+        tramo.confirmada &&
+        !tramo.tanque_lleno.sin_voucher &&
+        vuelta.bloqueo_gastos === null
+        ? tramo
+        : null;
+}
+
+/**
+ * Los viáticos de la ruta que faltan depositar, cada uno con su botón: se
+ * depositan desde la fila, sin abrir la ficha.
+ */
+function ViaticosPorDepositar({
+    vuelta,
+    onDepositar,
+}: {
+    vuelta: VueltaAbastecimiento;
+    onDepositar: (accion: AccionViatico) => void;
+}) {
+    const pendientes = vuelta.viaticos.filter(
+        (viatico) => viatico.deposito === null && viatico.linea_id !== null,
+    );
+
+    if (pendientes.length === 0 || vuelta.bloqueo_gastos !== null) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-wrap gap-1">
+            {pendientes.map((viatico, indice) => (
+                <Button
+                    key={`${viatico.linea_id}-${indice}`}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs tabular-nums pointer-coarse:min-h-11"
+                    title={`Depositar «${viatico.concepto}»`}
+                    onClick={(evento) => {
+                        evento.stopPropagation();
+                        onDepositar({
+                            tipo: 'depositar',
+                            vueltaId: vuelta.id,
+                            codigo: vuelta.codigo,
+                            lineaId: viatico.linea_id as number,
+                            concepto: viatico.concepto,
+                            previsto: viatico.previsto,
+                        });
+                    }}
+                >
+                    <Wallet className="size-3.5" />
+                    {soles(viatico.previsto)}
+                </Button>
+            ))}
+        </div>
+    );
 }
 
 const TRAMOS = [
@@ -287,7 +363,7 @@ function FaltaDelTramo({
             )}
             {vuelta.despachos_pendientes > 0 && (
                 <span className="block text-xs text-amber-700 tabular-nums dark:text-amber-400">
-                    {vuelta.despachos_pendientes} sin voucher
+                    Full sin galones
                 </span>
             )}
             {vuelta.viatico_pendiente > 0 && (
@@ -308,6 +384,9 @@ export default function AbastecimientoIndex({
 }: Props) {
     const { puede } = usePermisos();
     const puedeRegistrar = puede('abastecimiento.registrar');
+    const puedeDepositar = puede('abastecimiento.viaticos');
+    // El ticket al que se le está cargando en su misma fila.
+    const [cargandoId, setCargandoId] = useState<number | null>(null);
     const [buscar, setBuscar] = useState('');
     const [salida, setSalida] = useState<RangoSalida>(SIN_RANGO);
     // La fecha que se busca: la salida del ticket o la de sus despachos
@@ -383,9 +462,9 @@ export default function AbastecimientoIndex({
     const abierta = vueltas.find((vuelta) => vuelta.id === abiertaId) ?? null;
 
     /**
-     * El registro con la unidad, el ticket y el tramo puestos, y como galones
-     * lo que le falta al tramo (el punto lo elige quien registra: el reparto
-     * varía).
+     * El formulario completo con la unidad, el ticket y el tramo puestos, y
+     * como galones lo que le falta al tramo (el punto lo elige quien
+     * registra: el reparto varía).
      */
     const registrarEn = (
         vuelta: VueltaAbastecimiento,
@@ -405,6 +484,45 @@ export default function AbastecimientoIndex({
         });
     };
 
+    /**
+     * Cargar desde la fila: si el tramo está listo, el formulario corto se
+     * abre ahí mismo; si falta algo (el tope, los galones de un full, el no
+     * apto de taller), se abre la ficha, que dice qué.
+     */
+    const cargarEnFila = (vuelta: VueltaAbastecimiento) => {
+        if (tramoListo(vuelta, sentido) === null) {
+            setCargandoId(null);
+            setAbiertaId(vuelta.id);
+
+            return;
+        }
+
+        setCargandoId(cargandoId === vuelta.id ? null : vuelta.id);
+    };
+
+    /** El formulario corto de la fila que está abierta, o null. */
+    const cargaRapida = (vuelta: VueltaAbastecimiento) => {
+        const tramo =
+            cargandoId === vuelta.id ? tramoListo(vuelta, sentido) : null;
+
+        return tramo === null ? null : (
+            <CargaRapida
+                // Al guardar una carga cambia lo cargado: se propone lo
+                // que sigue (el otro grifo, lo que falta).
+                key={`${vuelta.id}-${tramo.sentido}-${tramo.registrado}`}
+                vuelta={vuelta}
+                tramo={tramo}
+                puntos={puntos}
+                puedeExcederTope={puedeExcederTope}
+                onMasOpciones={() => {
+                    setCargandoId(null);
+                    registrarEn(vuelta, sentido);
+                }}
+                onCerrar={() => setCargandoId(null)}
+            />
+        );
+    };
+
     const vacio =
         vueltas.length === 0
             ? 'No hay tickets abiertos.'
@@ -420,14 +538,15 @@ export default function AbastecimientoIndex({
 
             <EncabezadoPantalla
                 titulo="Abastecimiento"
-                descripcion="El combustible y los viáticos de cada ticket, contra las rutas de cada tramo."
+                descripcion="El combustible y los viáticos de cada ticket: se registran en su misma fila."
                 icono={Fuel}
             />
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                    {/* Lo atrasado (vouchers, tramos sin tope, llegadas sin
-                        km) va en su pestaña: no estorba al despachar. */}
+                    {/* Lo detenido (un full sin galones, tramos sin tope,
+                        llegadas sin km) va en su pestaña: no estorba al
+                        despachar. */}
                     <Segmentado
                         aria-label="Qué se mira"
                         valor={verPendientes ? 'pendientes' : sentido}
@@ -496,7 +615,9 @@ export default function AbastecimientoIndex({
                     {puedeRegistrar && (
                         <Button onClick={() => setRegistrando({})}>
                             <Fuel className="size-4" />
-                            <span className="max-sm:hidden">Autorizar</span>
+                            <span className="max-sm:hidden">
+                                Registrar carga
+                            </span>
                         </Button>
                     )}
                 </div>
@@ -520,6 +641,7 @@ export default function AbastecimientoIndex({
                     clave={(vuelta) => vuelta.id}
                     vacio={vacio}
                     onFila={(vuelta) => setAbiertaId(vuelta.id)}
+                    detalle={cargaRapida}
                     // En el celular: una tarjeta por ticket, con su barra
                     // y los botones grandes. Tocarla abre la ficha.
                     tarjeta={(vuelta) => (
@@ -555,23 +677,29 @@ export default function AbastecimientoIndex({
                                 sentido={sentido}
                             />
                             <BarraViaticos vuelta={vuelta} />
+                            {puedeDepositar && (
+                                <ViaticosPorDepositar
+                                    vuelta={vuelta}
+                                    onDepositar={setAccionViatico}
+                                />
+                            )}
                             {vuelta.bloqueo_gastos === null &&
                                 vuelta.aviso_taller !== null && (
                                     <Aviso>{vuelta.aviso_taller}</Aviso>
                                 )}
                             {vuelta.bloqueo_gastos !== null ? (
                                 <Aviso>{vuelta.bloqueo_gastos}</Aviso>
+                            ) : cargandoId === vuelta.id ? (
+                                cargaRapida(vuelta)
                             ) : (
                                 puedeRegistrar && (
                                     <div className="grid grid-cols-2 gap-2">
                                         <Button
                                             className="h-12 text-base"
-                                            onClick={() =>
-                                                registrarEn(vuelta, sentido)
-                                            }
+                                            onClick={() => cargarEnFila(vuelta)}
                                         >
                                             <Fuel className="size-5" />
-                                            Combustible
+                                            Cargar
                                         </Button>
                                         <Button
                                             variant="outline"
@@ -580,7 +708,7 @@ export default function AbastecimientoIndex({
                                                 setAbiertaId(vuelta.id)
                                             }
                                         >
-                                            Viáticos y detalle
+                                            Detalle
                                         </Button>
                                     </div>
                                 )
@@ -684,9 +812,17 @@ export default function AbastecimientoIndex({
                         {
                             clave: 'viaticos',
                             titulo: 'Viáticos',
-                            ancho: 'w-40',
+                            ancho: 'w-48',
                             celda: (vuelta) => (
-                                <BarraViaticos vuelta={vuelta} />
+                                <div className="flex flex-col gap-1.5">
+                                    <BarraViaticos vuelta={vuelta} />
+                                    {puedeDepositar && (
+                                        <ViaticosPorDepositar
+                                            vuelta={vuelta}
+                                            onDepositar={setAccionViatico}
+                                        />
+                                    )}
+                                </div>
                             ),
                         },
                         {
@@ -734,14 +870,21 @@ export default function AbastecimientoIndex({
                             claseColumna: 'sticky right-0 bg-card',
                             celda: (vuelta) => (
                                 <Button
-                                    variant="ghost"
+                                    variant={
+                                        cargandoId === vuelta.id
+                                            ? 'secondary'
+                                            : 'outline'
+                                    }
                                     size="sm"
                                     disabled={vuelta.bloqueo_gastos !== null}
-                                    title={vuelta.bloqueo_gastos ?? undefined}
-                                    onClick={() => registrarEn(vuelta, sentido)}
+                                    title={
+                                        vuelta.bloqueo_gastos ??
+                                        'Registrar una carga en esta fila'
+                                    }
+                                    onClick={() => cargarEnFila(vuelta)}
                                 >
                                     <Fuel className="size-3.5" />
-                                    Autorizar
+                                    Cargar
                                 </Button>
                             ),
                         },
@@ -761,10 +904,10 @@ export default function AbastecimientoIndex({
                                 <TableHead>Tramo</TableHead>
                                 <TableHead>Punto</TableHead>
                                 <TableHead className="text-right">
-                                    Autorizado
+                                    Galones
                                 </TableHead>
                                 <TableHead className="text-right">
-                                    Despachado
+                                    Voucher
                                 </TableHead>
                                 <TableHead className="text-right">
                                     S/ gal
@@ -838,7 +981,7 @@ export default function AbastecimientoIndex({
                                     </TableCell>
                                     <TableCell className="text-right tabular-nums">
                                         {registro.galones_despachados === null
-                                            ? 'Sin voucher'
+                                            ? '—'
                                             : galones(
                                                   registro.galones_despachados,
                                               )}
@@ -937,7 +1080,8 @@ export default function AbastecimientoIndex({
                                     <BarraCombustible tramos={abierta.tramos} />
                                     <p className="text-xs text-muted-foreground">
                                         El tope de cada tramo es la suma de sus
-                                        rutas; los puntos son una sugerencia.
+                                        rutas; los puntos son una sugerencia. El
+                                        voucher es opcional.
                                     </p>
                                     {(abierta.bloqueo_gastos ??
                                         abierta.aviso_taller) !== null && (
@@ -974,14 +1118,14 @@ export default function AbastecimientoIndex({
                                                     }
                                                 >
                                                     <Fuel className="size-3.5" />
-                                                    Autorizar
+                                                    Cargar
                                                     {tramo.falta
                                                         ? ` · faltan ${galones(tramo.falta)} de la ${tramo.sentido === 'ida' ? 'ida' : 'vuelta'}`
                                                         : ''}
                                                 </Button>
                                             ))}
                                     <span className="flex justify-between text-xs font-medium text-muted-foreground">
-                                        Autorizado y despachado
+                                        Cargas del ticket
                                         {abierta.importe_estimado > 0 && (
                                             <span className="tabular-nums">
                                                 {soles(

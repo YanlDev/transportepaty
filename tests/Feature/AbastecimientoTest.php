@@ -572,7 +572,8 @@ it('shows the month reconciliation by fuel station', function (): void {
         ->assertInertia(fn (Assert $page) => $page
             ->component('abastecimiento/conciliacion')
             ->where('totales.autorizado', 170)
-            ->where('totales.despachado', 118)
+            // Lo que no tiene voucher cuenta con lo registrado: 118 + 50.
+            ->where('totales.despachado', 168)
             ->where('totales.sin_voucher', 1)
             ->where('totales.anulados', 1)
             ->where('porGrifo.0.punto', 'Arequipa')
@@ -707,10 +708,11 @@ it('fills the tank at Kio once, blocks the tramo until its voucher arrives, and 
     actingAs(actorConRol('abastecimiento'))->post(route('abastecimiento.store'), autorizacion($vuelta, ['sentido' => 'regreso', 'galones' => 50]))
         ->assertSessionHasErrors(['sentido' => 'Falta el voucher del tanque full de Kio en la Vuelta: regístralo para saber cuánto queda del tope antes de autorizar más.']);
 
-    // El voucher del full exige el kilometraje y la foto.
+    // El voucher del full exige el kilometraje; la foto nunca se exige.
     $voucher = ['galones_despachados' => 85.5, 'precio_galon' => 16.2, 'despachado_el' => now()->toDateString()];
     actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), $voucher)
-        ->assertSessionHasErrors(['kilometraje', 'foto_voucher']);
+        ->assertSessionHasErrors('kilometraje')
+        ->assertSessionDoesntHaveErrors('foto_voucher');
     actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'kilometraje' => 250300, 'foto_voucher' => fotoVoucher()])
         ->assertSessionHasNoErrors();
 
@@ -742,20 +744,58 @@ it('does not fill the tank on a route without it', function (): void {
         ->assertSessionHasErrors('tanque_lleno');
 });
 
-it('requires the voucher photo and warns when it does not fit in the tank of the brand', function (): void {
+it('takes the voucher without its photo and warns when it does not fit in the tank of the brand', function (): void {
     $this->tracto->update(['marca' => 'Scania']);
     CapacidadTanque::query()->create(['marca' => 'SCANIA', 'galones' => 200]);
     $registro = Abastecimiento::factory()->paraVuelta(ticketListo($this->tracto))->create(['galones' => 150]);
     $voucher = ['precio_galon' => 16, 'despachado_el' => now()->toDateString()];
 
-    actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'galones_despachados' => 150])
-        ->assertSessionHasErrors('foto_voucher');
-
-    // 2500 por 250: no cabe en una Scania; se revisa o se confirma.
-    actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'galones_despachados' => 250, 'foto_voucher' => fotoVoucher()])
-        ->assertSessionHasErrors('galones_despachados');
-    actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'galones_despachados' => 250, 'confirmar_capacidad' => true, 'foto_voucher' => fotoVoucher()])
+    // 2500 por 250: no cabe en una Scania; se revisa o se confirma. La foto
+    // no se pide.
+    actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'galones_despachados' => 250])
+        ->assertSessionHasErrors('galones_despachados')
+        ->assertSessionDoesntHaveErrors('foto_voucher');
+    actingAs(actorConRol('abastecimiento'))->put(route('abastecimiento.despacho', $registro), [...$voucher, 'galones_despachados' => 250, 'confirmar_capacidad' => true])
         ->assertSessionHasNoErrors();
+
+    expect((float) $registro->fresh()->galones_despachados)->toBe(250.0)
+        ->and($registro->fresh()->getFirstMedia('voucher'))->toBeNull();
+});
+
+/**
+ * El voucher es opcional: una carga registrada sin él cuenta igual en el
+ * tramo, en el costo, en la conciliación y en el rendimiento. Lo único que
+ * queda pendiente es el tanque full, que sin voucher no tiene galones.
+ */
+it('counts a load without voucher as loaded and leaves only the full tank pending', function (): void {
+    $vuelta = ticketConTanqueFull($this->tracto);
+    Abastecimiento::factory()->paraVuelta($vuelta, SentidoTramo::Regreso)->create([
+        'punto_abastecimiento_id' => $this->arequipa->id, 'galones' => 40, 'precio_autorizado' => 16.5,
+    ]);
+
+    $gastos = fn (): array => app(GastosDelTicket::class)->de(collect([$vuelta->fresh(['paradas.viajes', 'rutas'])]))[$vuelta->id];
+
+    expect($gastos()['despachos_pendientes'])->toBe(0)
+        ->and($gastos()['total_cargado'])->toBe(40.0)
+        ->and($gastos()['importe_estimado'])->toBe(660.0);
+
+    Abastecimiento::factory()->paraVuelta($vuelta, SentidoTramo::Regreso)->create([
+        'punto_abastecimiento_id' => $this->kio->id, 'galones' => 0, 'tanque_lleno' => true, 'precio_autorizado' => 16,
+    ]);
+
+    expect($gastos()['despachos_pendientes'])->toBe(1)
+        ->and($gastos()['total_cargado'])->toBe(40.0);
+
+    actingAs(actorConRol('abastecimiento'))
+        ->get(route('abastecimiento.conciliacion'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('totales.despachado', 40)
+            ->where('totales.importe', 660)
+            ->where('totales.sin_voucher', 2)
+            ->where('porGrifo.0.punto', 'Arequipa')
+            ->where('porGrifo.0.despachado', 40)
+            ->where('porGrifo.0.importe', 660)
+            ->where('porGrifo.0.precio_promedio', 16.5));
 });
 
 it('keeps the tank capacity of each brand of the active tractors', function (): void {
@@ -777,6 +817,58 @@ it('keeps the tank capacity of each brand of the active tractors', function (): 
 });
 
 /**
+ * La carga se registra en la fila del ticket con todo propuesto: cada tramo
+ * dice el grifo y los galones que se suelen cargar en esa ruta (lo que más
+ * se repitió en la primera carga, en la segunda…), y una carga sin voucher
+ * ya tiene su precio y su costo.
+ */
+it('proposes the station and gallons usually loaded on that route and costs a load without voucher', function (): void {
+    $ruta = rutaDelCatalogo('Concentrado a Pisco')->load(['lineas.punto', 'variantes']);
+    $conLaRuta = function () use ($ruta): Vuelta {
+        $vuelta = ticketApto(Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto]));
+        $vuelta->rutas()->create([...RutaVuelta::copiaDe($ruta, null), 'sentido' => SentidoTramo::Ida, 'orden' => 1]);
+
+        return $vuelta;
+    };
+
+    // La costumbre: 150 en la mina y después 70 en Arequipa (dos veces), y
+    // una vez distinto.
+    foreach ([[150, 70], [150, 70], [140, 80]] as [$primera, $segunda]) {
+        $anterior = $conLaRuta();
+        Abastecimiento::factory()->paraVuelta($anterior)->create(['punto_abastecimiento_id' => $this->mina->id, 'galones' => $primera, 'fecha' => now()->subDays(5)->toDateString()]);
+        Abastecimiento::factory()->paraVuelta($anterior)->create(['punto_abastecimiento_id' => $this->arequipa->id, 'galones' => $segunda, 'fecha' => now()->subDays(3)->toDateString()]);
+    }
+
+    $vuelta = $conLaRuta();
+    $elTicket = fn (Assert $page, Closure $afirmar): Assert => $page->where('vueltas', function ($vueltas) use ($vuelta, $afirmar): bool {
+        $afirmar(collect($vueltas)->firstWhere('id', $vuelta->id));
+
+        return true;
+    });
+
+    actingAs(actorConRol('abastecimiento'))
+        ->get(route('abastecimiento.index'))
+        ->assertInertia(fn (Assert $page) => $elTicket($page, function (array $ticket): void {
+            expect($ticket['tramos'][0]['sugerencia'])->toEqual(['punto_id' => $this->mina->id, 'galones' => 150])
+                ->and($ticket['tramos'][0]['puntos'][0])->toHaveKey('punto_id');
+        }));
+
+    Abastecimiento::factory()->paraVuelta($vuelta)->create(['punto_abastecimiento_id' => $this->mina->id, 'galones' => 150, 'precio_autorizado' => 16]);
+
+    actingAs(actorConRol('abastecimiento'))
+        ->get(route('abastecimiento.index'))
+        ->assertInertia(fn (Assert $page) => $elTicket($page, function (array $ticket): void {
+            // Ya tiene la primera: toca la segunda, en Arequipa.
+            expect($ticket['tramos'][0]['sugerencia'])->toEqual(['punto_id' => $this->arequipa->id, 'galones' => 70])
+                ->and($ticket['tramos'][0]['falta'])->toEqual(70)
+                ->and($ticket['despachos_pendientes'])->toBe(0)
+                ->and($ticket['abastecimientos'][0]['costo'])->toEqual(2400);
+        })
+            ->where('recientes.0.precio_galon', 16)
+            ->where('recientes.0.importe', 2400));
+});
+
+/**
  * La cola de trabajo se arma con lo que ya trae cada ticket: el combustible
  * sin voucher, si llegó a base sin km y el último km de la unidad, que el
  * formulario del voucher muestra antes de guardar.
@@ -791,7 +883,8 @@ it('sends what the work queue needs: pending vouchers, the arrival without km an
     actingAs(actorConRol('abastecimiento'))
         ->get(route('abastecimiento.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('vueltas.0.despachos_pendientes', 1)
+            // Sin voucher, pero no es un tanque full: no queda pendiente.
+            ->where('vueltas.0.despachos_pendientes', 0)
             ->where('vueltas.0.abastecimientos.0.despacho', null)
             ->where('vueltas.0.abastecimientos.0.fecha', now()->subDays(6)->toDateString())
             ->where('vueltas.0.llegada_el', now()->toDateString())

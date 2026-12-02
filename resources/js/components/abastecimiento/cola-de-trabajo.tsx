@@ -1,5 +1,4 @@
 import { CircleCheck } from 'lucide-react';
-import { galones } from '@/components/abastecimiento/barra-combustible';
 import { Placa } from '@/components/placa';
 import { Button } from '@/components/ui/button';
 import { diasDesde, formatearFecha } from '@/lib/format';
@@ -10,18 +9,18 @@ import type {
 
 const NOMBRE_TRAMO = { ida: 'Ida', regreso: 'Vuelta' } as const;
 
-/** Un combustible autorizado que todavía no tiene su voucher. */
+/** Un tanque full registrado que todavía no tiene sus galones. */
 export type VoucherPendiente = {
     vuelta: VueltaAbastecimiento;
     registro: CombustibleDelTicket;
-    /** Días desde que se autorizó. */
+    /** Días desde que se registró. */
     dias: number;
 };
 
 /**
- * Todo combustible vigente sin voucher, del que más espera al más reciente:
- * sin el voucher no hay costo real ni rendimiento, y un tanque full sin él
- * deja su tramo en espera.
+ * Los tanques full sin sus galones, del que más espera al más reciente. El
+ * voucher es opcional en toda carga menos en esta: el full se registra sin
+ * galones y hasta anotarlos su tramo queda en espera.
  */
 export function vouchersPendientes(
     vueltas: VueltaAbastecimiento[],
@@ -31,7 +30,9 @@ export function vouchersPendientes(
             vuelta.abastecimientos
                 .filter(
                     (registro) =>
-                        registro.anulado === null && registro.despacho === null,
+                        registro.anulado === null &&
+                        registro.tanque_lleno &&
+                        registro.despacho === null,
                 )
                 .map((registro) => ({
                     vuelta,
@@ -43,8 +44,8 @@ export function vouchersPendientes(
 }
 
 /**
- * Cuántas cosas hay en la cola: los vouchers que faltan, los tramos sin
- * tope y las llegadas a base sin km. Es el número de la pestaña.
+ * Cuántas cosas hay en la cola: los tanques full sin galones, los tramos
+ * sin tope y las llegadas a base sin km. Es el número de la pestaña.
  */
 export function cuentaDePendientes(vueltas: VueltaAbastecimiento[]): number {
     const sinTope = vueltas.reduce(
@@ -68,8 +69,8 @@ function hace(dias: number): string {
 
 /**
  * Lo que hay que hacer en abastecimiento, en su pestaña «Pendientes»: los
- * vouchers que faltan (lo que más se atrasa) y, en una línea cada uno, lo que
- * tiene algún tramo detenido. Con todo al día se dice en una línea.
+ * tanques full sin galones y, en una línea cada uno, lo que tiene algún
+ * tramo detenido. Con todo al día se dice en una línea.
  */
 export function ColaDeTrabajo({
     vueltas,
@@ -84,11 +85,6 @@ export function ColaDeTrabajo({
 }) {
     const pendientes = vouchersPendientes(vueltas);
 
-    const enEspera = vueltas.flatMap((vuelta) =>
-        vuelta.tramos
-            .filter((tramo) => tramo.tanque_lleno.sin_voucher)
-            .map((tramo) => ({ vuelta, tramo })),
-    );
     const sinTope = vueltas.flatMap((vuelta) =>
         vuelta.tramos
             .filter((tramo) => tramo.rutas.length > 0 && !tramo.confirmada)
@@ -99,15 +95,6 @@ export function ColaDeTrabajo({
     );
 
     const avisos = [
-        {
-            clave: 'full',
-            filas: enEspera,
-            titulo: (cantidad: number) =>
-                cantidad === 1
-                    ? '1 tramo en espera por tanque full'
-                    : `${cantidad} tramos en espera por tanque full`,
-            ayuda: 'Falta el voucher del full: no se autoriza más hasta registrarlo.',
-        },
         {
             clave: 'tope',
             filas: sinTope,
@@ -132,7 +119,7 @@ export function ColaDeTrabajo({
         return (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <CircleCheck className="size-4 text-emerald-600" />
-                Al día: no hay vouchers pendientes ni tramos detenidos.
+                Al día: no hay tanques full sin galones ni tramos detenidos.
             </p>
         );
     }
@@ -152,12 +139,12 @@ export function ColaDeTrabajo({
                         <div className="flex flex-col">
                             <strong className="text-sm">
                                 {pendientes.length === 1
-                                    ? '1 voucher pendiente'
-                                    : `${pendientes.length} vouchers pendientes`}
+                                    ? '1 tanque full sin galones'
+                                    : `${pendientes.length} tanques full sin galones`}
                             </strong>
                             <span className="text-xs">
-                                Combustible autorizado sin su voucher: sin él no
-                                hay costo real ni rendimiento.
+                                Falta anotar cuántos galones entraron: hasta
+                                entonces no se carga más en ese tramo.
                             </span>
                         </div>
                         {pendientes[0].dias > 0 && (
@@ -198,10 +185,7 @@ export function ColaDeTrabajo({
                                     · {pendiente.registro.punto ?? 'Sin punto'}
                                 </span>
                                 <span className="text-muted-foreground tabular-nums">
-                                    {pendiente.registro.tanque_lleno
-                                        ? 'Tanque full'
-                                        : `${galones(pendiente.registro.galones)} autorizados`}{' '}
-                                    el{' '}
+                                    Tanque full el{' '}
                                     {formatearFecha(pendiente.registro.fecha)}
                                 </span>
                                 <span
@@ -222,7 +206,7 @@ export function ColaDeTrabajo({
                                             className="pointer-coarse:min-h-11"
                                             onClick={() => onVoucher(pendiente)}
                                         >
-                                            Registrar voucher
+                                            Anotar galones
                                         </Button>
                                     )}
                             </li>
@@ -232,7 +216,7 @@ export function ColaDeTrabajo({
             )}
 
             {avisos.length > 0 && (
-                <div className="grid gap-3 md:grid-cols-3">
+                <div className="grid gap-3 md:grid-cols-2">
                     {avisos.map((aviso) => (
                         <div
                             key={aviso.clave}

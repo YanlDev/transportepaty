@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { EstadoVacio } from '@/components/ui/estado-vacio';
 import {
@@ -41,6 +42,11 @@ type Props<T> = {
     tarjeta?: (fila: T) => ReactNode;
     onFila?: (fila: T) => void;
     claseFila?: (fila: T) => string | undefined;
+    /**
+     * Lo que una fila despliega debajo, a todo el ancho (un formulario
+     * corto, por ejemplo); null si esa fila no despliega nada.
+     */
+    detalle?: (fila: T) => ReactNode;
     className?: string;
 };
 
@@ -58,6 +64,7 @@ export function TablaDatos<T>({
     tarjeta,
     onFila,
     claseFila,
+    detalle,
     className,
 }: Props<T>) {
     const visibles = columnas.filter(
@@ -106,11 +113,15 @@ export function TablaDatos<T>({
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {filas.map((fila) => (
+                        {filas.map((fila) => {
+                            const desplegado = detalle?.(fila) ?? null;
+
+                            return (
+                            <Fragment key={clave(fila)}>
                             <TableRow
-                                key={clave(fila)}
                                 className={cn(
                                     onFila && 'cursor-pointer',
+                                    desplegado !== null && 'border-b-0',
                                     claseFila?.(fila),
                                 )}
                                 onClick={onFila ? () => onFila(fila) : undefined}
@@ -148,7 +159,19 @@ export function TablaDatos<T>({
                                     );
                                 })}
                             </TableRow>
-                        ))}
+                            {desplegado !== null && (
+                                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                    <TableCell
+                                        colSpan={visibles.length}
+                                        className="p-4 whitespace-normal"
+                                    >
+                                        {desplegado}
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                            </Fragment>
+                            );
+                        })}
                     </TableBody>
                 </Table>
             </div>

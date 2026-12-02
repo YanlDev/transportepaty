@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Collection;
  * El combustible cuenta en el tramo que se eligió al registrarlo, nunca se
  * reparte solo.
  *
- * @phpstan-type Tramo array{sentido: string, confirmada: bool, rutas: list<array{id: int, nombre: string, variante: string|null, color: string|null, es_complemento: bool, variante_pendiente: bool, tope: float|null, variantes: list<array{id: int, nombre: string}>, sugerida: int|null}>, tarjeta: string|null, color: string|null, previsto: float|null, registrado: float, despachado: float, falta: float|null, puntos: list<array{punto: string, previsto: float|null}>, tanque_lleno: array{puntos: list<array{punto_id: int|null, punto: string}>, usado: bool, sin_voucher: bool, galones: float}, pendiente: string|null}
+ * @phpstan-type Tramo array{sentido: string, confirmada: bool, rutas: list<array{id: int, nombre: string, variante: string|null, color: string|null, es_complemento: bool, variante_pendiente: bool, tope: float|null, variantes: list<array{id: int, nombre: string}>, sugerida: int|null}>, tarjeta: string|null, color: string|null, previsto: float|null, registrado: float, despachado: float, falta: float|null, puntos: list<array{punto_id: int|null, punto: string, previsto: float|null}>, tanque_lleno: array{puntos: list<array{punto_id: int|null, punto: string}>, usado: bool, sin_voucher: bool, galones: float}, pendiente: string|null}
  * @phpstan-type FilaCombustible array{punto_id: int|null, punto: string, previsto: float|null, registrado: float, despachado: float, falta: float|null}
  */
 class DotacionVuelta
@@ -41,6 +41,7 @@ class DotacionVuelta
      *     total_previsto: float|null,
      *     total_registrado: float,
      *     total_despachado: float,
+     *     total_cargado: float,
      *     tramos: list<Tramo>,
      *     viaticos: list<array{linea_id: int|null, concepto: string, tipo: string, monto: float}>
      * }
@@ -87,6 +88,8 @@ class DotacionVuelta
                 ? (float) $abastecimiento->galones_despachados
                 : (float) $abastecimiento->galones),
             'total_despachado' => (float) $vigentes->sum(fn (Abastecimiento $abastecimiento): float => (float) $abastecimiento->galones_despachados),
+            // Lo que entró de verdad: el voucher si lo hay; si no, lo registrado.
+            'total_cargado' => round((float) $vigentes->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->galonesQueCuentan()), 2),
             'tramos' => $tramos,
             'viaticos' => $viaticos,
         ];
@@ -184,7 +187,7 @@ class DotacionVuelta
 
         foreach ($lineas as $linea) {
             $clave = $linea['punto_id'] ?? 'linea:'.($linea['punto'] ?? '');
-            $puntos[$clave] ??= ['punto' => $linea['punto'] ?? self::sinGrifo($lineas), 'previsto' => 0.0];
+            $puntos[$clave] ??= ['punto_id' => $linea['punto_id'] ?? null, 'punto' => $linea['punto'] ?? self::sinGrifo($lineas), 'previsto' => 0.0];
             $puntos[$clave]['previsto'] = $puntos[$clave]['previsto'] === null || $linea['galones'] === null
                 ? null
                 : $puntos[$clave]['previsto'] + (float) $linea['galones'];

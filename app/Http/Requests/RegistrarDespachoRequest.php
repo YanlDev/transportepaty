@@ -12,10 +12,11 @@ use Illuminate\Validation\Validator;
 
 /**
  * Lo que de verdad cargó la unidad, según el voucher del grifo: los galones,
- * el precio, el kilometraje y la foto del voucher (obligatoria; al corregir
- * se conserva la que ya tiene). Puede ser distinto de lo autorizado; la
- * diferencia se ve en la liquidación del ticket. En el tanque full el
- * kilometraje es obligatorio: es lo único que dice cuánto rindió. Un
+ * el precio, el kilometraje y, si se tiene, la foto del voucher (nunca se
+ * exige; al corregir se conserva la que ya tiene). El voucher es opcional:
+ * una carga sin él cuenta con lo que se registró. Puede ser distinto de lo
+ * registrado; la diferencia se ve en la liquidación del ticket. En el tanque
+ * full el kilometraje es obligatorio: es lo único que dice cuánto rindió. Un
  * voucher que no cabe en el tanque de la marca pide confirmarlo.
  */
 class RegistrarDespachoRequest extends FormRequest
@@ -35,7 +36,7 @@ class RegistrarDespachoRequest extends FormRequest
             'precio_galon' => ['required', 'numeric', 'min:0.01', 'max:99'],
             'kilometraje' => [$this->abastecimiento()->tanque_lleno ? 'required' : 'nullable', 'integer', 'min:1', 'max:9999999'],
             'despachado_el' => ['required', 'date'],
-            'foto_voucher' => [$this->abastecimiento()->hasMedia('voucher') ? 'nullable' : 'required', ...ReglasDeArchivo::imagen()],
+            'foto_voucher' => ['nullable', ...ReglasDeArchivo::imagen()],
             'confirmar_capacidad' => ['boolean'],
         ];
     }

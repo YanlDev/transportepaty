@@ -25,6 +25,7 @@ use Illuminate\Support\Collection;
  *     total_previsto: float|null,
  *     total_registrado: float,
  *     total_despachado: float,
+ *     total_cargado: float,
  *     despachos_pendientes: int,
  *     tramos: list<Tramo>,
  *     viaticos: list<array<string, mixed>>,
@@ -92,7 +93,9 @@ class GastosDelTicket
                 // El costo del combustible desde que se autoriza: lo del
                 // voucher si ya llegó y, si no, lo autorizado por su precio.
                 'importe_estimado' => round((float) $delTicket->whereNull('anulado_at')->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->costo() ?? 0.0), 2),
-                'despachos_pendientes' => $delTicket->filter(fn (Abastecimiento $abastecimiento): bool => ! $abastecimiento->estaAnulado() && ! $abastecimiento->tieneDespacho())->count(),
+                // El voucher es opcional: lo único que queda pendiente es el
+                // tanque full, que sin él no dice cuántos galones entraron.
+                'despachos_pendientes' => $delTicket->filter(fn (Abastecimiento $abastecimiento): bool => $abastecimiento->faltaSuVoucher())->count(),
                 'abastecimientos' => array_values($delTicket
                     ->map(fn (Abastecimiento $abastecimiento): array => $this->registro($abastecimiento))
                     ->all()),

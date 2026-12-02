@@ -200,8 +200,8 @@ class PendientesDelInicio
     }
 
     /**
-     * Combustible autorizado sin el voucher (galones reales y precio): sin
-     * eso el ticket no se liquida.
+     * El tanque full sin sus galones: hasta anotarlos no se sabe cuánto
+     * cargó y el ticket no se liquida.
      *
      * @return Pendiente
      */
@@ -209,9 +209,9 @@ class PendientesDelInicio
     {
         $tickets = $this->abiertas()->filter(fn (Vuelta $vuelta): bool => $this->gastos()[$vuelta->id]['despachos_pendientes'] > 0);
 
-        return $this->pendiente('Abastecimiento', 'despachos', 'Despachos por registrar', 'Combustible autorizado sin el voucher del grifo.', 'aviso',
+        return $this->pendiente('Abastecimiento', 'despachos', 'Tanque full sin galones', 'Falta anotar cuántos galones entraron.', 'aviso',
             route('abastecimiento.index'), $tickets,
-            fn (Vuelta $vuelta): string => $this->gastos()[$vuelta->id]['despachos_pendientes'].' sin voucher',
+            fn (Vuelta $vuelta): string => $this->gastos()[$vuelta->id]['despachos_pendientes'].' sin galones',
             fn (Vuelta $vuelta): string => route('abastecimiento.index', ['ticket' => $vuelta->id]));
     }
 

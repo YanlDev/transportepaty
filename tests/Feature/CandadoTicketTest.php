@@ -143,9 +143,15 @@ it('keeps a ticket in base visible until it is closed', function (): void {
         ->assertInertia(fn (Assert $page) => $page->has('vueltas', 0));
 });
 
-it('closes only with the settlement complete: arrival and every voucher', function (): void {
+/**
+ * El voucher es opcional: una carga sin él no detiene el cierre. Lo que sí
+ * lo detiene es un tanque full sin sus galones, porque no se sabe cuánto
+ * cargó.
+ */
+it('closes only with the settlement complete: arrival and the gallons of every full tank', function (): void {
     $vuelta = ticketConRansa($this->tracto, now()->subDays(2)->toDateString());
     $combustible = Abastecimiento::factory()->paraVuelta($vuelta, SentidoTramo::Regreso)->create(['galones' => 130]);
+    $full = Abastecimiento::factory()->paraVuelta($vuelta, SentidoTramo::Regreso)->create(['galones' => 0, 'tanque_lleno' => true]);
 
     // Sin llegada, ni se ofrece.
     actingAs(actorConRol('admin'))->post(route('vueltas.cerrar', $vuelta))->assertForbidden();
@@ -156,6 +162,14 @@ it('closes only with the settlement complete: arrival and every voucher', functi
         ->post(route('vueltas.cerrar', $vuelta))
         ->assertSessionHas('toast.type', 'error');
     expect($vuelta->fresh()->estado)->toBe(EstadoVuelta::EnCurso);
+
+    // Sin el full pendiente ya se puede cerrar, aunque los 130 no tengan voucher.
+    actingAs(actorConRol('admin'))->post(route('abastecimiento.anular', $full), ['motivo' => 'No llegó a llenar.']);
+    actingAs(actorConRol('admin'))
+        ->get(route('vueltas.show', $vuelta))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('liquidacion.puede_cerrar', true)
+            ->where('liquidacion.combustible.despachado', 130));
 
     actingAs(actorConRol('admin'))->put(route('abastecimiento.despacho', $combustible), [
         'galones_despachados' => 120, 'precio_galon' => 16, 'despachado_el' => now()->toDateString(), 'foto_voucher' => fotoVoucher(),

@@ -213,7 +213,18 @@ export function CombustiblesDelTicket({
                                     {!registro.despacho ? (
                                         <Button
                                             size="sm"
-                                            variant="outline"
+                                            // Solo el tanque full lo necesita:
+                                            // en el resto es opcional.
+                                            variant={
+                                                registro.tanque_lleno
+                                                    ? 'outline'
+                                                    : 'ghost'
+                                            }
+                                            title={
+                                                registro.tanque_lleno
+                                                    ? 'Anotar los galones que entraron'
+                                                    : 'Opcional: los galones exactos, el kilometraje y la foto del voucher'
+                                            }
                                             onClick={() =>
                                                 onAccion({
                                                     tipo: 'despacho',
@@ -222,7 +233,9 @@ export function CombustiblesDelTicket({
                                             }
                                         >
                                             <Receipt className="size-3.5" />
-                                            Voucher
+                                            {registro.tanque_lleno
+                                                ? 'Anotar galones'
+                                                : 'Voucher'}
                                         </Button>
                                     ) : puedeCorregir ? (
                                         <Button
@@ -259,7 +272,7 @@ export function CombustiblesDelTicket({
                                                 size="icon"
                                                 variant="ghost"
                                                 aria-label="Editar"
-                                                title="Editar lo autorizado"
+                                                title="Editar la carga"
                                                 onClick={() =>
                                                     onAccion({
                                                         tipo: 'editar',
@@ -322,15 +335,17 @@ export function CombustiblesDelTicket({
                                 </>
                             )}
                         </span>
+                    ) : registro.tanque_lleno ? (
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                            Falta anotar los galones que entraron y el
+                            kilometraje
+                        </span>
                     ) : (
-                        <span className="text-[11px] text-amber-700 tabular-nums dark:text-amber-400">
-                            {registro.tanque_lleno
-                                ? 'Falta regularizar: galones, kilometraje y foto del voucher'
-                                : 'Falta el voucher'}
-                            {!registro.tanque_lleno &&
-                                registro.precio_autorizado !== null &&
-                                registro.costo !== null &&
-                                ` · estimado ${galones(registro.galones)} × ${registro.precio_autorizado.toFixed(3)} = ${soles(registro.costo)}`}
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                            {registro.precio_autorizado !== null &&
+                            registro.costo !== null
+                                ? `${galones(registro.galones)} × ${registro.precio_autorizado.toFixed(3)} = ${soles(registro.costo)} · sin voucher`
+                                : 'Sin voucher'}
                         </span>
                     )}
                 </li>
@@ -351,7 +366,7 @@ export function DialogoCombustible({
     puntos: PuntoRegistro[];
     /** Los tickets de la página: de ahí sale de qué unidad es el voucher. */
     vueltas?: VueltaAbastecimiento[];
-    /** Cuántos vouchers faltan en total, contando este. */
+    /** Cuántos tanques full siguen sin galones, contando este si lo es. */
     vouchersPendientes?: number;
     onCerrar: () => void;
 }) {
@@ -496,8 +511,9 @@ function FormVariante({
 
 /**
  * El voucher del grifo: los galones que de verdad cargó (puede ser distinto
- * de lo autorizado), el precio y el kilometraje. El precio se propone con el
- * último que se pagó en ese punto.
+ * de lo registrado), el precio, el kilometraje y, si se tiene, la foto. Es
+ * opcional, salvo en el tanque full, que sin él no tiene galones. El precio
+ * se propone con el último que se pagó en ese punto.
  */
 function FormDespacho({
     registro,
@@ -584,8 +600,11 @@ function FormDespacho({
               : esDeHoy && kmEscrito < ultimoKm.km
                 ? `Es menor que el último km anotado (${km(ultimoKm.km)}).`
                 : null;
+    // Solo los tanques full quedan pendientes de su voucher.
     const quedanDespues =
-        registro.despacho === null ? vouchersPendientes - 1 : null;
+        registro.despacho === null && registro.tanque_lleno
+            ? vouchersPendientes - 1
+            : null;
 
     // Con la foto va como formulario con archivo: PUT por POST.
     const enviar = (evento: React.FormEvent) => {
@@ -609,8 +628,8 @@ function FormDespacho({
                 <DialogDescription>
                     {vuelta?.codigo ? `${vuelta.codigo} · ` : ''}
                     {registro.tanque_lleno
-                        ? 'Tanque full: anota lo que entró según el voucher, con el kilometraje y la foto.'
-                        : `Se autorizaron ${galones(registro.galones)} el ${formatearFecha(registro.fecha)}. Anota lo que dice el voucher del grifo.`}
+                        ? 'Tanque full: anota lo que entró según el voucher, con el kilometraje.'
+                        : `Se registraron ${galones(registro.galones)} el ${formatearFecha(registro.fecha)}. Anota lo que dice el voucher del grifo.`}
                 </DialogDescription>
             </DialogHeader>
 
@@ -620,15 +639,14 @@ function FormDespacho({
                 className="flex flex-col gap-4 px-1"
             >
                 {/* La foto primero: con el voucher a la vista, el resto se
-                    copia de ahí. */}
+                    copia de ahí. No se exige. */}
                 <Field
                     label="Foto del voucher"
                     error={errors.foto_voucher}
-                    required={!registro.foto_voucher}
                     ayuda={
                         registro.foto_voucher
                             ? 'Ya tiene una foto: sube otra solo si la quieres reemplazar.'
-                            : 'Toma la foto con el celular: queda con el combustible.'
+                            : 'Opcional. Si la tomas con el celular, queda con el combustible.'
                     }
                 >
                     {() => (
@@ -662,7 +680,7 @@ function FormDespacho({
                         required
                         ayuda={
                             diferencia !== 0
-                                ? `${diferencia > 0 ? '+' : ''}${diferencia.toFixed(1)} gal contra lo autorizado`
+                                ? `${diferencia > 0 ? '+' : ''}${diferencia.toFixed(1)} gal contra lo registrado`
                                 : undefined
                         }
                     >
@@ -782,8 +800,8 @@ function FormDespacho({
                 {quedanDespues !== null && quedanDespues > 0 && (
                     <p className="text-xs text-muted-foreground">
                         {quedanDespues === 1
-                            ? 'Queda 1 voucher pendiente después de este.'
-                            : `Quedan ${quedanDespues} vouchers pendientes después de este.`}
+                            ? 'Queda 1 tanque full sin galones después de este.'
+                            : `Quedan ${quedanDespues} tanques full sin galones después de este.`}
                     </p>
                 )}
             </form>

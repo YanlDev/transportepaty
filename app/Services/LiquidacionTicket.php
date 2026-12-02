@@ -44,8 +44,8 @@ class LiquidacionTicket
 
         if ($gastos['despachos_pendientes'] > 0) {
             $pendientes[] = $gastos['despachos_pendientes'] === 1
-                ? 'Registrar el despacho (voucher con precio) de 1 combustible autorizado.'
-                : "Registrar el despacho (voucher con precio) de {$gastos['despachos_pendientes']} combustibles autorizados.";
+                ? 'Anotar los galones que entraron en 1 tanque full.'
+                : "Anotar los galones que entraron en {$gastos['despachos_pendientes']} tanques full.";
         }
 
         if ($gastos['viatico_pendiente'] > 0) {
@@ -61,7 +61,8 @@ class LiquidacionTicket
             ? $vuelta->km_llegada - $salida
             : null;
 
-        $despachado = (float) $gastos['total_despachado'];
+        // Lo que entró: el voucher si lo hay; si no, lo registrado.
+        $despachado = (float) $gastos['total_cargado'];
 
         if ($recorridos === null && $vuelta->llegoABase()) {
             $avisos[] = 'Sin el km de salida (OK de taller) y el de llegada no se calcula el rendimiento.';
@@ -76,8 +77,7 @@ class LiquidacionTicket
                 'despachado' => $despachado,
                 'diferencia' => round($despachado - (float) $gastos['total_registrado'], 2),
                 'importe' => (float) $gastos['importe_registrado'],
-                // Lo del voucher más lo autorizado que todavía no tiene voucher,
-                // por su precio: al cerrar (todo con voucher) es el real.
+                // Lo del voucher más lo registrado sin voucher, por su precio.
                 'estimado' => (float) $gastos['importe_estimado'],
             ],
             'viaticos' => [

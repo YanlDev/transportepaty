@@ -52,7 +52,7 @@ export type VueltaAbastecimiento = {
     total_previsto: number | null;
     total_registrado: number;
     total_despachado: number;
-    /** Combustible autorizado que todavía no tiene su voucher. */
+    /** Tanques full sin sus galones: lo único que necesita voucher. */
     despachos_pendientes: number;
     /** Soles del combustible despachado (el voucher trae el precio). */
     importe_registrado: number;
@@ -130,7 +130,17 @@ export type TramoCombustible = {
     registrado: number;
     despachado: number;
     falta: number | null;
-    puntos: { punto: string; previsto: number | null }[];
+    /** Lo que la ruta sugiere en cada grifo: el reparto real puede variar. */
+    puntos: {
+        punto_id: number | null;
+        punto: string;
+        previsto: number | null;
+    }[];
+    /**
+     * Lo que se suele cargar en la siguiente carga de este tramo (el grifo
+     * y los galones que más se repiten en esa ruta); null sin historia.
+     */
+    sugerencia?: { punto_id: number; galones: number } | null;
     /** El tanque full de sus rutas (Kio): sin galones fijos; los del voucher descuentan del tope. */
     tanque_lleno: {
         puntos: { punto_id: number | null; punto: string }[];

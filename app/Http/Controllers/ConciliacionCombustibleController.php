@@ -12,14 +12,15 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * La conciliación del combustible de un mes: por grifo, lo autorizado
- * contra lo despachado (los vouchers) y lo que costó; las autorizaciones que
- * siguen sin voucher; y el rendimiento de cada unidad en los tickets que
- * llegaron a la base. Es lo que se cruza con el estado de cuenta de Repsol.
+ * La conciliación del combustible de un mes: por grifo, lo registrado, lo
+ * que entró (el voucher si lo hay; si no, lo registrado) y lo que costó;
+ * las cargas sin voucher, que es opcional salvo en el tanque full; y el
+ * rendimiento de cada unidad en los tickets que llegaron a la base. Es lo
+ * que se cruza con el estado de cuenta de Repsol.
  */
 class ConciliacionCombustibleController extends Controller
 {
-    /** Desde cuántos días sin voucher una autorización se marca como atrasada. */
+    /** Desde cuántos días sin sus galones un tanque full se marca como atrasado. */
     private const DIAS_SIN_VOUCHER = 3;
 
     public function index(Request $request): Response
@@ -44,8 +45,10 @@ class ConciliacionCombustibleController extends Controller
             'mes' => $mes->format('Y-m'),
             'totales' => [
                 'autorizado' => round((float) $vigentes->sum('galones'), 2),
-                'despachado' => round((float) $vigentes->sum('galones_despachados'), 2),
-                'importe' => round((float) $vigentes->sum('importe'), 2),
+                // Lo que entró y lo que costó: con voucher, lo que dice; sin
+                // voucher, lo registrado por su precio.
+                'despachado' => round((float) $vigentes->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->galonesQueCuentan()), 2),
+                'importe' => round((float) $vigentes->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->costo() ?? 0.0), 2),
                 'sin_voucher' => $vigentes->filter(fn (Abastecimiento $abastecimiento): bool => ! $abastecimiento->tieneDespacho())->count(),
                 'anulados' => $registros->count() - $vigentes->count(),
             ],
@@ -60,7 +63,8 @@ class ConciliacionCombustibleController extends Controller
                     'vuelta_id' => $abastecimiento->vuelta_id,
                     'punto' => $abastecimiento->nombrePunto(),
                     'galones' => (float) $abastecimiento->galones,
-                    'atrasado' => $abastecimiento->fecha->lt($hoy->subDays(self::DIAS_SIN_VOUCHER)),
+                    // Solo el tanque full se atrasa: lo demás no necesita voucher.
+                    'atrasado' => $abastecimiento->tanque_lleno && $abastecimiento->fecha->lt($hoy->subDays(self::DIAS_SIN_VOUCHER)),
                 ])
                 ->all()),
             'rendimiento' => $this->rendimiento($desde, $hasta),
@@ -76,15 +80,16 @@ class ConciliacionCombustibleController extends Controller
         return array_values($vigentes
             ->groupBy(fn (Abastecimiento $abastecimiento): string => $abastecimiento->nombrePunto() ?? 'Sin punto')
             ->map(function (Collection $delGrifo, string $punto): array {
-                $despachado = (float) $delGrifo->sum('galones_despachados');
-                $importe = (float) $delGrifo->sum('importe');
+                $despachado = (float) $delGrifo->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->galonesQueCuentan());
+                $importe = (float) $delGrifo->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->costo() ?? 0.0);
+                $conVoucher = $delGrifo->filter(fn (Abastecimiento $abastecimiento): bool => $abastecimiento->tieneDespacho());
 
                 return [
                     'punto' => $punto,
                     'autorizaciones' => $delGrifo->count(),
                     'autorizado' => round((float) $delGrifo->sum('galones'), 2),
                     'despachado' => round($despachado, 2),
-                    'diferencia' => round($despachado - (float) $delGrifo->filter(fn (Abastecimiento $abastecimiento): bool => $abastecimiento->tieneDespacho())->sum('galones'), 2),
+                    'diferencia' => round((float) $conVoucher->sum('galones_despachados') - (float) $conVoucher->sum('galones'), 2),
                     'importe' => round($importe, 2),
                     'sin_voucher' => $delGrifo->filter(fn (Abastecimiento $abastecimiento): bool => ! $abastecimiento->tieneDespacho())->count(),
                     'precio_promedio' => $despachado > 0 ? round($importe / $despachado, 3) : null,
@@ -119,7 +124,7 @@ class ConciliacionCombustibleController extends Controller
                 return [
                     'placa' => $vuelta->tracto->placa,
                     'km' => $vuelta->km_llegada - $salida,
-                    'galones' => (float) $vuelta->abastecimientos->sum('galones_despachados'),
+                    'galones' => (float) $vuelta->abastecimientos->sum(fn (Abastecimiento $abastecimiento): float => $abastecimiento->galonesQueCuentan()),
                 ];
             })
             ->filter()

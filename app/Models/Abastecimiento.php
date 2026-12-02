@@ -95,10 +95,15 @@ class Abastecimiento extends Model implements HasMedia
     }
 
     /**
-     * Lo que cuenta contra el tope del tramo: lo que de verdad cargó según
-     * el voucher; mientras no llegue, lo autorizado. Si autorizaron 150 y
-     * cargó 100, al tramo le quedan esos 50.
+     * El voucher es opcional, salvo en el tanque full: se registra sin
+     * galones y hasta que alguien anote los que entraron no se sabe cuánto
+     * contó.
      */
+    public function faltaSuVoucher(): bool
+    {
+        return ! $this->estaAnulado() && $this->tanque_lleno && ! $this->tieneDespacho();
+    }
+
     /**
      * La foto del voucher del grifo: una por combustible, la última vale.
      */
@@ -109,6 +114,11 @@ class Abastecimiento extends Model implements HasMedia
             ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp', 'image/heic']);
     }
 
+    /**
+     * Lo que cuenta contra el tope del tramo: lo que de verdad cargó según
+     * el voucher; sin voucher, lo registrado. Si se registraron 150 y el
+     * voucher dice 100, al tramo le quedan esos 50.
+     */
     public function galonesQueCuentan(): float
     {
         return (float) ($this->galones_despachados ?? $this->galones);

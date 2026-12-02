@@ -43,7 +43,7 @@ type FormData = {
     galones: string;
     /** Se llena el tanque (Kio): sin galones, los dice el voucher. */
     tanque_lleno: boolean;
-    /** Soles por galón con que se autoriza: el costo del ticket desde ya. */
+    /** Soles por galón de la carga: el costo del ticket desde ya. */
     precio_galon: string;
     motivo_exceso: string;
     observacion: string;
@@ -72,11 +72,13 @@ const nombreTramo = (sentido: Sentido) =>
     sentido === 'ida' ? 'Ida' : 'Vuelta';
 
 /**
- * Autorizar combustible (el QR de Repsol, o Kio). Nada se deduce: quien
- * registra elige el ticket de la unidad y el tramo, y solo se puede en un
- * tramo con su tarjeta confirmada. Lo que pase del tope pide motivo (y solo
- * lo autoriza quien tiene permiso). El precio se pone al autorizar (se
- * propone el último del grifo) y el voucher después lo confirma.
+ * Registrar una carga de combustible (el QR de Repsol, o Kio) con todas sus
+ * opciones: para una unidad que se busca, el tanque full, un grifo fuera de
+ * la lista o una observación. Lo de todos los días se registra en la fila
+ * del ticket. Nada se deduce: quien registra elige el ticket de la unidad y
+ * el tramo, y solo se puede en un tramo con tope. Lo que pase del tope pide
+ * motivo (y solo lo da quien tiene permiso). El precio va con la carga (se
+ * propone el último del grifo); el voucher es opcional.
  */
 export function RegistrarAbastecimientoDialog({
     open,
@@ -213,11 +215,11 @@ export function RegistrarAbastecimientoDialog({
                 ) : (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Autorizar combustible</DialogTitle>
+                            <DialogTitle>Registrar combustible</DialogTitle>
                             <DialogDescription>
-                                Lo que se autoriza por el QR de Repsol o en Kio,
-                                con su precio. Los galones reales llegan
-                                después, con el voucher.
+                                Lo que carga la unidad, por el QR de Repsol o en
+                                Kio, con su precio. El voucher es opcional: se
+                                puede agregar después.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -337,8 +339,7 @@ export function RegistrarAbastecimientoDialog({
                                                         {nombreTramo(sentido)}
                                                         {!ticket?.tramos.includes(
                                                             sentido,
-                                                        ) &&
-                                                            ' · sin tarjeta confirmada'}
+                                                        ) && ' · sin tope'}
                                                     </SelectItem>
                                                 ))}
                                             </SelectContent>
@@ -500,10 +501,10 @@ export function RegistrarAbastecimientoDialog({
                                                 .join(' o ')}
                                         </span>
                                         <span className="text-xs text-muted-foreground">
-                                            Va sin galones: los dice el voucher,
-                                            y descuentan del tope del tramo.
-                                            Hasta registrar el voucher no se
-                                            autoriza nada más.
+                                            Va sin galones: se anotan después,
+                                            con el voucher, y descuentan del
+                                            tope del tramo. Hasta anotarlos no
+                                            se carga nada más.
                                         </span>
                                     </span>
                                 </label>
@@ -516,12 +517,12 @@ export function RegistrarAbastecimientoDialog({
 
                             {!llenando && (
                                 <Field
-                                    label="Galones autorizados"
+                                    label="Galones"
                                     error={errors.galones}
                                     required
                                     ayuda={
                                         queda !== null
-                                            ? `Quedan ${galones(queda)} del tope de la tarjeta (${galones(tramo?.previsto ?? null)}).`
+                                            ? `Quedan ${galones(queda)} del tope del tramo (${galones(tramo?.previsto ?? null)}).`
                                             : undefined
                                     }
                                 >
@@ -550,7 +551,7 @@ export function RegistrarAbastecimientoDialog({
                                 required
                                 ayuda={
                                     importeEstimado !== null
-                                        ? `Costo estimado: ${soles(importeEstimado)}. El voucher lo confirma.`
+                                        ? `Costo: ${soles(importeEstimado)}.`
                                         : 'Se propone el último precio pagado en ese grifo.'
                                 }
                             >
@@ -580,8 +581,8 @@ export function RegistrarAbastecimientoDialog({
                                     required
                                     ayuda={
                                         puedeExcederTope
-                                            ? 'Queda registrado quién lo autorizó y por qué.'
-                                            : 'Pasar el tope lo autoriza solo quien tiene permiso: pídeselo.'
+                                            ? 'Queda registrado quién lo dio y por qué.'
+                                            : 'Pasar el tope lo decide solo quien tiene permiso: pídeselo.'
                                     }
                                 >
                                     {(id) => (
@@ -637,7 +638,7 @@ export function RegistrarAbastecimientoDialog({
                                         data.punto_libre.trim() === '')
                                 }
                             >
-                                Autorizar
+                                Registrar
                             </Button>
                         </DialogFooter>
                     </>
