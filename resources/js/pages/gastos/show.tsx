@@ -29,8 +29,6 @@ type Props = {
     medios: EnumOption[];
     hoy: string;
     maximoKb: number;
-    /** Lo pidió quien lo está viendo: no puede aprobarlo. */
-    esPropio: boolean;
 };
 
 /**
@@ -40,7 +38,6 @@ type Props = {
 export default function GastoShow({
     vale,
     puede,
-    esPropio,
     medios,
     hoy,
     maximoKb,
@@ -97,51 +94,39 @@ export default function GastoShow({
                     <h2 className="text-sm font-semibold">
                         Espera tu aprobación
                     </h2>
-                    {esPropio ? (
-                        <p className="text-sm text-muted-foreground">
-                            Este vale lo pediste tú: tiene que aprobarlo otra
-                            persona.
-                        </p>
-                    ) : (
-                        <>
-                            <p className="text-sm text-muted-foreground">
-                                {vale.area} pide{' '}
-                                <strong className="text-foreground">
-                                    {formatearSoles(vale.monto)}
-                                </strong>{' '}
-                                para pagarle a {vale.beneficiario}. Al
-                                aprobarlo, quien lo pidió recibe el aviso de que
-                                ya puede gastar.
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                                <Button
-                                    disabled={aprobacion.processing}
-                                    onClick={() =>
-                                        aprobacion.post(aprobar(vale.id).url, {
-                                            preserveScroll: true,
-                                        })
-                                    }
-                                >
-                                    {aprobacion.processing ? (
-                                        <Spinner />
-                                    ) : (
-                                        <Check className="size-4" />
-                                    )}
-                                    Aprobar el vale
-                                </Button>
-                                <AnularDialog
-                                    url={rechazar(vale.id).url}
-                                    titulo={`Rechazar ${vale.numero}`}
-                                    descripcion="Quien lo pidió verá el motivo."
-                                    etiqueta="Rechazar"
-                                    ayuda="Por qué se rechaza"
-                                />
-                            </div>
-                            <InputError
-                                message={erroresAprobacion.aprobacion}
-                            />
-                        </>
-                    )}
+                    <p className="text-sm text-muted-foreground">
+                        {vale.area} pide{' '}
+                        <strong className="text-foreground">
+                            {formatearSoles(vale.monto)}
+                        </strong>{' '}
+                        para pagarle a {vale.beneficiario}. Al aprobarlo, quien
+                        lo pidió recibe el aviso de que ya puede gastar.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            disabled={aprobacion.processing}
+                            onClick={() =>
+                                aprobacion.post(aprobar(vale.id).url, {
+                                    preserveScroll: true,
+                                })
+                            }
+                        >
+                            {aprobacion.processing ? (
+                                <Spinner />
+                            ) : (
+                                <Check className="size-4" />
+                            )}
+                            Aprobar el vale
+                        </Button>
+                        <AnularDialog
+                            url={rechazar(vale.id).url}
+                            titulo={`Rechazar ${vale.numero}`}
+                            descripcion="Quien lo pidió verá el motivo."
+                            etiqueta="Rechazar"
+                            ayuda="Por qué se rechaza"
+                        />
+                    </div>
+                    <InputError message={erroresAprobacion.aprobacion} />
                 </section>
             )}
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AreaGasto;
 use App\Enums\EstadoValeCompra;
 use App\Enums\MedioPago;
+use App\Enums\Permiso;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\PagarValeGastoRequest;
 use App\Http\Requests\ValeGastoRequest;
@@ -22,7 +23,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -107,8 +107,12 @@ class ValeGastoController extends Controller
         $datos = $request->validated();
 
         $vale = DB::transaction(function () use ($request, $usuario, $datos): ValeGasto {
+            $loAprueba = $usuario->checkPermissionTo(Permiso::GastosAprobar);
+
             $vale = ValeGasto::create([
-                'estado' => EstadoValeCompra::Solicitado,
+                'estado' => $loAprueba ? EstadoValeCompra::Aprobado : EstadoValeCompra::Solicitado,
+                'aprobado_por' => $loAprueba ? $usuario->id : null,
+                'aprobado_at' => $loAprueba ? now() : null,
                 'area' => $datos['area'] ?? AreaGasto::deUsuario($usuario)->value,
                 'categoria_gasto_id' => $datos['categoria_gasto_id'],
                 'concepto' => $datos['concepto'],
@@ -127,6 +131,12 @@ class ValeGastoController extends Controller
 
             return $vale;
         });
+
+        // Gerencia no espera a nadie para lo suyo: su vale nace aprobado.
+        if ($vale->estado === EstadoValeCompra::Aprobado) {
+            return to_route('gastos.show', $vale)
+                ->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} pedido y aprobado: ya se puede hacer el gasto."]);
+        }
 
         $this->alertas->porAprobar($vale, $usuario);
 
@@ -179,20 +189,15 @@ class ValeGastoController extends Controller
             'medios' => MedioPago::options(),
             'hoy' => RelojOperativo::hoy(),
             'maximoKb' => (int) config('uploads.imagenes.max_kb'),
-            'esPropio' => $usuario !== null && $vale->solicitado_por === $usuario->id,
         ]);
     }
 
     /**
-     * Nadie aprueba lo que él mismo pidió.
+     * Todos los vales los aprueba gerencia, también los suyos.
      */
     public function aprobar(Request $request, ValeGasto $vale): RedirectResponse
     {
         $this->authorize('aprobar', $vale);
-
-        if ($vale->solicitado_por === $request->user()?->id) {
-            throw ValidationException::withMessages(['aprobacion' => 'No puedes aprobar un vale que pediste tú: lo aprueba otra persona.']);
-        }
 
         $vale->update([
             'estado' => EstadoValeCompra::Aprobado,

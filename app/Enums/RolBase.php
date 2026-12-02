@@ -99,8 +99,9 @@ enum RolBase: string
                 // Las compras las paga gerencia, no contabilidad: quien
                 // aprueba es quien hace la transferencia.
                 Permiso::ComprasPagar,
-                // Aprueba todos los vales de gasto y lleva sus categorías.
-                Permiso::GastosAprobar, Permiso::GastosAnular, Permiso::GastosCategorias,
+                // Aprueba todos los vales de gasto —también los suyos, que
+                // nacen aprobados— y lleva sus categorías.
+                Permiso::GastosSolicitar, Permiso::GastosAprobar, Permiso::GastosAnular, Permiso::GastosCategorias,
             ],
 
             // Programa los tickets, sube y asigna las GR, registra la llegada

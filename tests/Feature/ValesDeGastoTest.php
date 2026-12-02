@@ -55,7 +55,8 @@ it('lets every area request a vale, tagged with its area', function (string $rol
     $vale = valePedidoPor(actorConRol($rol));
 
     expect($vale->area)->toBe($area)
-        ->and($vale->estado)->toBe(EstadoValeCompra::Solicitado)
+        // El de quien aprueba (gerencia, el administrador) nace aprobado.
+        ->and($vale->estado)->toBe($rol === 'admin' ? EstadoValeCompra::Aprobado : EstadoValeCompra::Solicitado)
         ->and($vale->categoria->nombre)->toBe('Peajes')
         ->and((float) $vale->monto)->toBe(85.0)
         ->and($vale->numero())->toStartWith('VG-');
@@ -315,13 +316,32 @@ it('only lets gerencia approve, and never the requester', function (): void {
     // Ya resuelto no se vuelve a aprobar ni se rechaza.
     actingAs($this->gerencia)->post(route('gastos.rechazar', $vale), ['motivo' => 'Ya no va'])->assertForbidden();
 
-    // El admin pide y también aprueba, pero no lo suyo.
-    $admin = actorConRol('admin');
-    $propio = valePedidoPor($admin);
-
-    actingAs($admin)->post(route('gastos.aprobar', $propio))->assertSessionHasErrors('aprobacion');
-    expect($propio->refresh()->estado)->toBe(EstadoValeCompra::Solicitado);
 });
+
+it('lets gerencia and the management assistant ask for their own vales, born approved, and approve any pending one of theirs', function (string $rol): void {
+    $quien = actorConRol($rol);
+    $propio = valePedidoPor($quien);
+
+    expect($propio->estado)->toBe(EstadoValeCompra::Aprobado)
+        ->and($propio->aprobado_por)->toBe($quien->id)
+        ->and($propio->aprobado_at)->not->toBeNull()
+        ->and($quien->can('pagar', $propio))->toBeTrue();
+
+    // Uno suyo que quedó pendiente de antes también lo aprueba él mismo.
+    $pendiente = ValeGasto::factory()->create(['estado' => EstadoValeCompra::Solicitado, 'solicitado_por' => $quien->id]);
+
+    actingAs($quien)->post(route('gastos.aprobar', $pendiente))->assertSessionHasNoErrors();
+
+    expect($pendiente->refresh()->estado)->toBe(EstadoValeCompra::Aprobado);
+})->with(['gerencia', 'asistente_gerencia']);
+
+it('leaves approving to gerencia and its assistant: nobody else approves a vale', function (string $rol): void {
+    $vale = valePedidoPor($this->rrhh);
+
+    actingAs(actorConRol($rol))->post(route('gastos.aprobar', $vale))->assertForbidden();
+
+    expect($vale->refresh()->estado)->toBe(EstadoValeCompra::Solicitado);
+})->with(['operaciones', 'facturacion', 'abastecimiento', 'ti']);
 
 it('rejects with a reason', function (): void {
     $vale = valePedidoPor($this->operaciones);
