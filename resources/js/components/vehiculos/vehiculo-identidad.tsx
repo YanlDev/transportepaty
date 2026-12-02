@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import {
     CalendarDays,
+    Container,
     Palette,
     Pencil,
     Settings2,
@@ -8,22 +9,24 @@ import {
     Truck,
     Wrench,
 } from 'lucide-react';
-import { edit } from '@/actions/App/Http/Controllers/VehiculoController';
+import { edit, show } from '@/actions/App/Http/Controllers/VehiculoController';
 import { Button } from '@/components/ui/button';
 import { DeleteVehiculoDialog } from '@/components/vehiculos/delete-vehiculo-dialog';
 import { EstadoBadge } from '@/components/vehiculos/estado-badge';
 import { formatearFecha, formatearPlaca } from '@/lib/format';
-import type { EstadoDocumental, Vehiculo } from '@/types/fleet';
+import type { EngancheActual, EstadoDocumental, Vehiculo } from '@/types/fleet';
 import { cajaLabels, tipoLabels } from '@/types/fleet';
 
 export function VehiculoIdentidad({
     vehiculo,
     esTracto,
+    enganche,
     puedeEditar,
     puedeEliminar,
 }: {
     vehiculo: Vehiculo;
     esTracto: boolean;
+    enganche: EngancheActual | null;
     puedeEditar: boolean;
     puedeEliminar: boolean;
 }) {
@@ -90,6 +93,8 @@ export function VehiculoIdentidad({
                 )}
             </div>
 
+            <Enganche esTracto={esTracto} enganche={enganche} />
+
             <ul className="flex flex-col gap-2.5 border-t pt-4 text-sm">
                 <DatoLateral icono={Truck} label="Marca">
                     {vehiculo.marca ?? '—'}
@@ -125,6 +130,61 @@ export function VehiculoIdentidad({
                 </div>
             )}
         </section>
+    );
+}
+
+/**
+ * Con qué va la unidad hoy: desde el tracto, su carreta; desde la carreta, el
+ * tracto que la jala. Es un salto directo a la otra ficha, y dice de qué GR
+ * salió el dato porque no es una asignación guardada sino lo que dejó el
+ * último traslado.
+ */
+function Enganche({
+    esTracto,
+    enganche,
+}: {
+    esTracto: boolean;
+    enganche: EngancheActual | null;
+}) {
+    const Icono = esTracto ? Container : Truck;
+    const placa = enganche?.placa ?? null;
+
+    return (
+        <div className="flex flex-col gap-1 border-t pt-4 text-sm">
+            <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2.5 text-muted-foreground">
+                    <Icono className="size-4 shrink-0" />
+                    {esTracto ? 'Carreta actual' : 'Tracto actual'}
+                </span>
+
+                {placa === null ? (
+                    <span className="text-muted-foreground">
+                        {esTracto ? 'Sin carreta' : 'Sin tracto'}
+                    </span>
+                ) : enganche?.vehiculo ? (
+                    <Link
+                        href={show(enganche.vehiculo.id)}
+                        className="font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                        {formatearPlaca(placa)}
+                    </Link>
+                ) : (
+                    <span
+                        className="font-medium"
+                        title="La GR nombra esta placa, pero no está en el padrón de unidades"
+                    >
+                        {formatearPlaca(placa)}
+                    </span>
+                )}
+            </div>
+
+            {enganche && (
+                <p className="text-right text-xs text-muted-foreground">
+                    Según la GR {enganche.gr.numero} del{' '}
+                    {formatearFecha(enganche.gr.fecha)}
+                </p>
+            )}
+        </div>
     );
 }
 

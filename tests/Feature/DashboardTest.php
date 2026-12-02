@@ -528,3 +528,27 @@ it('counts an invoiced trip for whoever it was billed to', function (): void {
                 && collect($clientes)->firstWhere('cliente', 'INVERSIONES SUPERPLAST S.A.C.')['valor'] === 1)
         );
 });
+
+it('leaves the overdue revisión técnica of a brand-new unit out of the counts', function (): void {
+    $this->travelTo('2026-12-02 10:00:00');
+
+    $nueva = Vehiculo::factory()->create(['anio' => 2026, 'estado' => EstadoVehiculo::Activo]);
+    $antigua = Vehiculo::factory()->create(['anio' => 2020, 'estado' => EstadoVehiculo::Activo]);
+
+    foreach ([$nueva, $antigua] as $unidad) {
+        VehiculoDocumento::create([
+            'vehiculo_id' => $unidad->id,
+            'tipo' => TipoDocumento::RevisionTecnicaCarga,
+            'fecha_vencimiento' => '2026-10-10',
+        ]);
+    }
+
+    actingAs(actorConRol('admin'))
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            // Solo cuenta la de la unidad a la que ya se le exige.
+            ->where('documentos.vencidos', 1)
+            ->where('documentos.total', 1)
+            ->where('unidades.con_documentos_vencidos', 1)
+        );
+});

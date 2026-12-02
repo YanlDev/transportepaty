@@ -185,7 +185,9 @@ class ResumenTablero
         $finDelAviso = $hoy->addDays(VehiculoDocumento::DIAS_AVISO_VENCIMIENTO + 1)->toDateString();
 
         $conteos = collect([
-            VehiculoDocumento::query()->whereHas('vehiculo'),
+            // Lo que a la unidad aún no se le exige no se cuenta: ni vencido
+            // ni por vencer (ver `VehiculoDocumento::scopeExigibles()`).
+            VehiculoDocumento::query()->exigibles()->whereHas('vehiculo'),
             ConductorDocumento::query()->whereHas('conductor'),
         ])->map(fn (Builder $query): object => $query->toBase()->selectRaw(
             'count(*) as total, '
@@ -228,7 +230,7 @@ class ResumenTablero
             'no_programables' => Novedad::vigentes()->distinct()->count('tracto_id'),
             'con_documentos_vencidos' => Vehiculo::query()
                 ->whereHas('documentos', function (Builder $query) use ($hoy): void {
-                    $query->whereNotNull('fecha_vencimiento')->where('fecha_vencimiento', '<', $hoy);
+                    $query->exigibles()->whereNotNull('fecha_vencimiento')->where('fecha_vencimiento', '<', $hoy);
                 })
                 ->count(),
             'total' => Vehiculo::count(),

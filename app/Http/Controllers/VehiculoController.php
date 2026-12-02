@@ -9,10 +9,13 @@ use App\Enums\TipoVehiculo;
 use App\Http\Requests\StoreVehiculoRequest;
 use App\Http\Requests\UpdateVehiculoRequest;
 use App\Models\Vehiculo;
+use App\Services\ExportadorUnidades;
+use App\Services\RelojOperativo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class VehiculoController extends Controller
 {
@@ -110,6 +113,24 @@ class VehiculoController extends Controller
     }
 
     /**
+     * El semáforo documental de toda la flota en Excel: tractos y carretas con
+     * el vencimiento de cada documento, sin importar qué pestaña o filtro esté
+     * puesto en pantalla. Es el reporte que se manda o se imprime.
+     */
+    public function reporteDocumental(ExportadorUnidades $exportador): BinaryFileResponse
+    {
+        $this->authorize('viewAny', Vehiculo::class);
+
+        $ruta = tempnam(sys_get_temp_dir(), 'unidades');
+
+        $exportador->semaforoDocumental($ruta);
+
+        return response()
+            ->download($ruta, 'semaforo-unidades-'.RelojOperativo::hoy().'.xlsx')
+            ->deleteFileAfterSend();
+    }
+
+    /**
      * Marcas realmente en uso para el tipo dado: no hay catálogo fijo de
      * marcas, así que el filtro se arma con lo que ya existe en la flota.
      *
@@ -171,6 +192,7 @@ class VehiculoController extends Controller
             'vehiculo' => $vehiculo,
             'documentacion' => $vehiculo->estadoDocumental(),
             'ranuras' => $vehiculo->ranurasDocumentales(),
+            'enganche' => $vehiculo->engancheActual(),
             'tiposDocumento' => $this->tiposDocumento($vehiculo),
         ]);
     }

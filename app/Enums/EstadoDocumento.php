@@ -25,6 +25,12 @@ enum EstadoDocumento: string
     /** Nunca se cargó. */
     case Faltante = 'faltante';
 
+    /**
+     * Falta o venció, pero a esta unidad todavía no se le exige: la revisión
+     * técnica de un vehículo nuevo. No es un problema ni mueve el semáforo.
+     */
+    case NoExigible = 'no_exigible';
+
     public function label(): string
     {
         return match ($this) {
@@ -32,6 +38,7 @@ enum EstadoDocumento: string
             self::PorVencer => 'Por vencer',
             self::Vencido => 'Vencido',
             self::Faltante => 'Sin cargar',
+            self::NoExigible => 'Aún no le toca',
         };
     }
 }

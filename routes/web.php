@@ -571,6 +571,10 @@ Route::middleware('auth')->group(function () {
     Route::get('tractos', [VehiculoController::class, 'tractos'])->name('tractos.index');
     Route::get('carretas', [VehiculoController::class, 'carretas'])->name('carretas.index');
 
+    // Antes del resource: si no, `vehiculos/{vehiculo}` se queda con la ruta.
+    Route::get('vehiculos/reporte-documental', [VehiculoController::class, 'reporteDocumental'])
+        ->name('vehiculos.reporte-documental');
+
     Route::resource('vehiculos', VehiculoController::class)->except(['index']);
 
     Route::scopeBindings()->group(function () {

@@ -55,9 +55,11 @@ export function ConductorDocumentos({
 }: Props) {
     const [filtro, setFiltro] = useState<Filtro>('todos');
 
-    // Un opcional sin cargar (el DILER) no cuenta como vigente.
+    // Un opcional sin cargar (el DILER) no cuenta como vigente. «Aún no le
+    // toca» solo existe en los vehículos: acá no entra en ninguna pestaña.
     const estadoDe = (ranura: RanuraDocumental): Filtro | null =>
-        ranura.documento === null && ranura.estado === 'vigente'
+        (ranura.documento === null && ranura.estado === 'vigente') ||
+        ranura.estado === 'no_exigible'
             ? null
             : ranura.estado;
 

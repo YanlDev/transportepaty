@@ -36,7 +36,9 @@ class VehiculoFactory extends Factory
             'placa' => strtoupper(fake()->unique()->bothify('???-###')),
             'marca' => $marca,
             'modelo' => fake()->randomElement($modelos[$marca]),
-            'anio' => fake()->numberBetween(2016, 2026),
+            // Hasta 2023: una unidad más nueva todavía no debe la revisión
+            // técnica, y eso cambiaría el semáforo de las pruebas al azar.
+            'anio' => fake()->numberBetween(2016, 2023),
             'tipo' => TipoVehiculo::Tracto,
             'estado' => EstadoVehiculo::Activo,
             'caja' => fake()->randomElement(TipoCaja::cases()),

@@ -41,4 +41,13 @@ export const estiloDocumento: Record<
         chip: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
         punto: 'bg-zinc-400',
     },
+    // Aún no se le exige: ni problema ni vigente, así que va callado y sin
+    // el borde punteado que pide cargar algo.
+    no_exigible: {
+        tarjeta:
+            'border-border bg-card hover:border-zinc-300 dark:hover:border-zinc-700',
+        icono: 'bg-muted text-muted-foreground',
+        chip: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
+        punto: 'bg-zinc-400',
+    },
 };

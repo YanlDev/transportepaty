@@ -16,7 +16,7 @@ import {
 import { ValorEditable } from '@/components/valor-editable';
 import { DocumentoVisorDialog } from '@/components/vehiculos/documento-visor-dialog';
 import { estiloDocumento } from '@/lib/documentos';
-import { formatearFecha } from '@/lib/format';
+import { diasDesde, formatearFecha } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { RanuraDocumental } from '@/types/fleet';
 
@@ -60,11 +60,20 @@ export function DocumentoTarjeta({
     const [editandoVencimiento, setEditandoVencimiento] = useState(false);
     const tema = estiloDocumento[estado];
 
+    // Un «aún no le toca» puede traer una fecha ya pasada: se dice que venció
+    // aunque no se pinte de rojo. Y si no hay nada cargado, en vez de «No
+    // cargado» va el porqué de que no se le pida.
+    const yaVencio =
+        estado === 'vencido' ||
+        (estado === 'no_exigible' &&
+            !!documento?.fecha_vencimiento &&
+            diasDesde(documento.fecha_vencimiento) > 0);
+
     const fecha = documento?.fecha_vencimiento
-        ? `${estado === 'vencido' ? 'Venció' : 'Vence'} ${formatearFecha(documento.fecha_vencimiento)}`
+        ? `${yaVencio ? 'Venció' : 'Vence'} ${formatearFecha(documento.fecha_vencimiento)}`
         : documento
           ? 'Sin vencimiento'
-          : 'No cargado';
+          : (ranura.nota ?? 'No cargado');
 
     const icono = (
         <span

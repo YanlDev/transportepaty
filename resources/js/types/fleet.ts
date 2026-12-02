@@ -65,7 +65,16 @@ export type UserListItem = {
 };
 
 /** Situación de un documento obligatorio concreto. */
-export type EstadoDocumento = 'vigente' | 'por_vencer' | 'vencido' | 'faltante';
+/**
+ * `no_exigible`: falta o venció, pero a la unidad todavía no se le exige (la
+ * revisión técnica de un vehículo nuevo). No es un problema.
+ */
+export type EstadoDocumento =
+    | 'vigente'
+    | 'por_vencer'
+    | 'vencido'
+    | 'faltante'
+    | 'no_exigible';
 
 /** Un documento obligatorio con su situación, para listarlos uno por uno. */
 export type DocumentoResumen = {
@@ -77,6 +86,8 @@ export type DocumentoResumen = {
     estado_label: string;
     /** Formato Y-m-d; null si el documento no vence o no está cargado. */
     vence: string | null;
+    /** Por qué no se exige todavía; solo viene con `no_exigible`. */
+    nota?: string | null;
 };
 
 /**
@@ -146,6 +157,18 @@ export type Vehiculo = {
     updated_at: string;
 };
 
+/**
+ * Con qué va enganchada la unidad según su última GR: la carreta del tracto o
+ * el tracto de la carreta.
+ */
+export type EngancheActual = {
+    /** La pareja en el padrón; null si la GR nombra una placa que no está. */
+    vehiculo: { id: number; placa: string } | null;
+    /** null cuando la última GR del tracto salió sin carreta. */
+    placa: string | null;
+    gr: { numero: string; fecha: string };
+};
+
 export type VehiculoDocumentoItem = {
     id: number;
     tipo: string;
@@ -169,6 +192,8 @@ export type RanuraDocumental = {
     label: string;
     estado: EstadoDocumento;
     estado_label: string;
+    /** Por qué no se exige todavía; solo viene con `no_exigible`. */
+    nota?: string | null;
     /** false para los papeles sueltos («Otro»), que van al final. */
     obligatorio: boolean;
     /** El bloque de la ficha en que se muestra; solo en los del conductor. */

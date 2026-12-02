@@ -71,6 +71,11 @@ export function DocumentoFila({
                         {documento.numero}
                     </p>
                 )}
+                {ranura.nota && (
+                    <p className="truncate text-xs text-muted-foreground">
+                        {ranura.nota}
+                    </p>
+                )}
             </TableCell>
 
             <TableCell className="text-sm whitespace-nowrap tabular-nums">

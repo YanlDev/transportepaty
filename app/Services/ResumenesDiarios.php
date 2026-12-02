@@ -45,6 +45,7 @@ class ResumenesDiarios
         $hasta = $hoy->addDays(VehiculoDocumento::DIAS_AVISO_VENCIMIENTO)->toDateString();
 
         $deUnidades = VehiculoDocumento::query()
+            ->exigibles()
             ->with('vehiculo:id,placa')
             ->whereHas('vehiculo')
             ->whereNotNull('fecha_vencimiento')

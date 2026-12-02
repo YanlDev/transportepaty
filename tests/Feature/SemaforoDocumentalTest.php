@@ -226,3 +226,79 @@ it('la carreta no lista el SOAT entre sus documentos', function (): void {
             'bonificacion',
         ]);
 });
+
+it('no exige la revisión técnica a una unidad nueva: ni falta ni vencida la pone en rojo', function (?string $vence): void {
+    $this->travelTo('2026-12-02 10:00:00');
+
+    $nueva = Vehiculo::factory()->create(['anio' => 2025]);
+    $documentos = documentosAlDia(TipoVehiculo::Tracto);
+    unset($documentos[TipoDocumento::RevisionTecnicaCarga->value]);
+
+    if ($vence !== null) {
+        $documentos[TipoDocumento::RevisionTecnicaCarga->value] = $vence;
+    }
+
+    $estado = estadoDocumentalCon($nueva, $documentos);
+    $revision = collect($estado['documentos'])->firstWhere('tipo', TipoDocumento::RevisionTecnicaCarga->value);
+
+    expect($estado['semaforo'])->toBe('verde')
+        ->and($estado['faltantes'])->toBe([])
+        ->and($estado['vencidos'])->toBe([])
+        ->and($estado['por_vencer'])->toBe([])
+        ->and($revision['estado'])->toBe('no_exigible')
+        ->and($revision['estado_label'])->toBe('Aún no le toca')
+        ->and($revision['nota'])->toBe('Unidad nueva: se le exige desde 2027');
+})->with([
+    'sin cargar' => [null],
+    'vencida' => ['2025-09-03'],
+    'por vencer' => ['2026-12-10'],
+]);
+
+it('muestra vigente la revisión técnica de una unidad nueva que sí la tiene', function (): void {
+    $this->travelTo('2026-12-02 10:00:00');
+
+    $nueva = Vehiculo::factory()->create(['anio' => 2026]);
+    $estado = estadoDocumentalCon($nueva, documentosAlDia(TipoVehiculo::Tracto));
+
+    expect(collect($estado['documentos'])->firstWhere('tipo', TipoDocumento::RevisionTecnicaCarga->value))
+        ->estado->toBe('vigente')
+        ->nota->toBeNull();
+});
+
+it('vuelve a exigir la revisión técnica al tercer año de la unidad', function (): void {
+    $this->travelTo('2026-12-31 10:00:00');
+
+    $unidad = Vehiculo::factory()->create(['anio' => 2025]);
+    $documentos = documentosAlDia(TipoVehiculo::Tracto);
+    unset($documentos[TipoDocumento::RevisionTecnicaCarga->value]);
+
+    expect(estadoDocumentalCon($unidad, $documentos)['semaforo'])->toBe('verde');
+
+    $this->travelTo('2027-01-01 10:00:00');
+    expect($unidad->estadoDocumental())
+        ->semaforo->toBe('rojo')
+        ->faltantes->toBe([TipoDocumento::RevisionTecnicaCarga->label()]);
+});
+
+it('exige la revisión técnica a una unidad sin año cargado', function (): void {
+    $this->travelTo('2026-12-02 10:00:00');
+
+    $sinAnio = Vehiculo::factory()->create(['anio' => null]);
+    $documentos = documentosAlDia(TipoVehiculo::Tracto);
+    unset($documentos[TipoDocumento::RevisionTecnicaCarga->value]);
+
+    expect(estadoDocumentalCon($sinAnio, $documentos)['faltantes'])
+        ->toBe([TipoDocumento::RevisionTecnicaCarga->label()]);
+});
+
+it('solo perdona la revisión técnica: el SOAT vencido de una unidad nueva sigue en rojo', function (): void {
+    $this->travelTo('2026-12-02 10:00:00');
+
+    $nueva = Vehiculo::factory()->create(['anio' => 2026]);
+    $documentos = documentosAlDia(TipoVehiculo::Tracto);
+    $documentos[TipoDocumento::Soat->value] = '2026-11-01';
+
+    expect(estadoDocumentalCon($nueva, $documentos))
+        ->semaforo->toBe('rojo')
+        ->vencidos->toBe([TipoDocumento::Soat->label()]);
+});

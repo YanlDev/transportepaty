@@ -22,6 +22,7 @@ import { usePermisos } from '@/hooks/use-permisos';
 import { formatearPlaca } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
+    EngancheActual,
     EnumOption,
     EstadoDocumental,
     RanuraDocumental,
@@ -32,6 +33,8 @@ type Props = {
     vehiculo: Vehiculo;
     documentacion: EstadoDocumental;
     ranuras: RanuraDocumental[];
+    /** null si no hay GR de la que deducirlo o la carreta quedó suelta. */
+    enganche: EngancheActual | null;
     tiposDocumento: EnumOption[];
 };
 
@@ -45,6 +48,7 @@ export default function VehiculoShow({
     vehiculo,
     documentacion,
     ranuras,
+    enganche,
     tiposDocumento,
 }: Props) {
     const { puede } = usePermisos();
@@ -83,6 +87,7 @@ export default function VehiculoShow({
                 <VehiculoIdentidad
                     vehiculo={vehiculo}
                     esTracto={esTracto}
+                    enganche={enganche}
                     puedeEditar={puedeEditar}
                     puedeEliminar={puede('vehiculos.eliminar')}
                 />

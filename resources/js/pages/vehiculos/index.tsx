@@ -1,7 +1,8 @@
 import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
-import { Container, Plus, Truck } from 'lucide-react';
+import { Container, Download, Plus, Truck } from 'lucide-react';
 import vehiculos, {
     create,
+    reporteDocumental,
     show,
 } from '@/actions/App/Http/Controllers/VehiculoController';
 import { AccionPrincipalMovil } from '@/components/accion-principal-movil';
@@ -151,14 +152,24 @@ export default function VehiculosIndex({
                     </p>
                 </div>
 
-                {puedeCrear && (
-                    <Button asChild className="max-md:hidden">
-                        <Link href={create({ query: { tipo: seccion } })}>
-                            <Plus className="size-4" />
-                            {textos.nuevo}
-                        </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Enlace normal y no <Link>: es una descarga, no una
+                        visita de Inertia. Trae tractos y carretas juntos. */}
+                    <Button asChild variant="outline">
+                        <a href={reporteDocumental().url}>
+                            <Download className="size-4" />
+                            Descargar reporte
+                        </a>
                     </Button>
-                )}
+                    {puedeCrear && (
+                        <Button asChild className="max-md:hidden">
+                            <Link href={create({ query: { tipo: seccion } })}>
+                                <Plus className="size-4" />
+                                {textos.nuevo}
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             <VehiculoFiltros

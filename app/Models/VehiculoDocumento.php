@@ -6,6 +6,7 @@ use App\Enums\TipoDocumento;
 use App\Models\Concerns\RegistraHistorial;
 use App\Models\Concerns\TieneVencimiento;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -43,6 +44,21 @@ class VehiculoDocumento extends Model implements HasMedia
     public function vehiculo(): BelongsTo
     {
         return $this->belongsTo(Vehiculo::class);
+    }
+
+    /**
+     * Deja fuera los papeles que a su unidad todavía no se le exigen —la
+     * revisión técnica de un vehículo nuevo—, para que los conteos de vencidos
+     * y los avisos no reclamen lo que la ficha muestra como «aún no le toca».
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeExigibles(Builder $query): void
+    {
+        $query->where(function (Builder $query): void {
+            $query->where('tipo', '!=', TipoDocumento::RevisionTecnicaCarga->value)
+                ->orWhereDoesntHave('vehiculo', fn (Builder $vehiculo) => $vehiculo->aunSinRevisionTecnica());
+        });
     }
 
     public function registerMediaCollections(): void

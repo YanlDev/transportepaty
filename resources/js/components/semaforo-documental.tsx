@@ -97,6 +97,9 @@ const chipDocumento: Record<EstadoDocumento, string> = {
         'bg-red-100 text-red-800 ring-red-600/30 dark:bg-red-950 dark:text-red-300 dark:ring-red-500/30',
     faltante:
         'bg-zinc-100 text-zinc-500 ring-zinc-500/25 line-through dark:bg-zinc-800 dark:text-zinc-400',
+    // Sin tachar: no es un papel que falte, es uno que todavía no se pide.
+    no_exigible:
+        'bg-zinc-100 text-zinc-500 ring-zinc-500/25 dark:bg-zinc-800 dark:text-zinc-400',
 };
 
 /**
@@ -122,6 +125,7 @@ export function DocumentosResumen({ estado }: { estado: EstadoDocumental }) {
                                 {documento.vence &&
                                     ` · ${formatearFecha(documento.vence)}`}
                             </p>
+                            {documento.nota && <p>{documento.nota}</p>}
                         </TooltipContent>
                     </Tooltip>
                 ))}

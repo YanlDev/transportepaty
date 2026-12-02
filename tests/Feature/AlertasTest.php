@@ -449,3 +449,30 @@ it('sends the workshop its own WhatsApp message when a ticket is programmed', fu
         // La campanita sigue con su título corto.
         ->and($taller->fresh()->notifications->sole()->data['titulo'])->toContain("Ticket {$vuelta->codigo} programado");
 });
+
+it('does not nag about the revisión técnica of a unit too new to need one', function (): void {
+    $admin = actorConRol('admin');
+    $this->travelTo(CarbonImmutable::parse('2026-11-03 08:00', 'America/Lima'));
+
+    $nueva = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto, 'placa' => 'VEP-779', 'anio' => 2026]);
+    VehiculoDocumento::query()->create([
+        'vehiculo_id' => $nueva->id,
+        'tipo' => TipoDocumento::RevisionTecnicaCarga,
+        'fecha_vencimiento' => '2026-10-10',
+    ]);
+
+    // Su SOAT vencido sí se avisa: solo la revisión técnica espera.
+    VehiculoDocumento::query()->create([
+        'vehiculo_id' => $nueva->id,
+        'tipo' => TipoDocumento::Soat,
+        'fecha_vencimiento' => '2026-11-01',
+    ]);
+
+    artisan('transpaty:alertas-diarias');
+
+    $alerta = $admin->fresh()->notifications->sole();
+
+    expect($alerta->data['titulo'])->toBe('1 documento vencido')
+        ->and($alerta->data['mensaje'])->toContain('VEP-779 · '.TipoDocumento::Soat->label())
+        ->and($alerta->data['mensaje'])->not->toContain(TipoDocumento::RevisionTecnicaCarga->label());
+});
