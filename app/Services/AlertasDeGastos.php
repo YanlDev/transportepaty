@@ -17,7 +17,7 @@ class AlertasDeGastos
 
     public function porAprobar(ValeGasto $vale, ?User $autor): void
     {
-        $vale->loadMissing(['categoria', 'vehiculo:id,placa', 'solicitante:id,name']);
+        $vale->loadMissing(['categoria', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos', 'solicitante:id,name']);
 
         $this->alertas->avisar(
             TipoAlerta::ValeGastoPorAprobar,
@@ -28,7 +28,7 @@ class AlertasDeGastos
                 "Qué: {$vale->concepto}",
                 "Para qué: {$vale->motivo}",
                 "Se paga a: {$vale->beneficiario}",
-                $vale->vehiculo === null ? null : "Unidad: {$vale->vehiculo->placa}",
+                $vale->para() === null ? null : "Para: {$vale->para()}",
                 'Abre el enlace para aprobarlo o rechazarlo.',
             ])),
             route('gastos.show', $vale),

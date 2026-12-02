@@ -19,7 +19,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { formatearFecha, formatearPlaca, formatearSoles } from '@/lib/format';
+import { formatearFecha, formatearSoles } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { EnumOption, Paginator } from '@/types/fleet';
 import { TONO_VALE_GASTO } from '@/types/gastos';
@@ -44,7 +44,8 @@ type Props = {
     categorias: CategoriaGasto[];
     /** Todas, para quien las administra; null si no le toca. */
     todasLasCategorias: CategoriaGastoAdministrada[] | null;
-    vehiculos: { id: number; placa: string }[];
+    vehiculos: { id: number; placa: string; tipo: string }[];
+    conductores: { id: number; nombre: string }[];
     areaDelUsuario: string;
     porAprobar: number;
     /** Ve los vales de todas las áreas y no solo los suyos. */
@@ -65,6 +66,7 @@ export default function GastosIndex({
     categorias,
     todasLasCategorias,
     vehiculos,
+    conductores,
     areaDelUsuario,
     porAprobar,
     veTodos,
@@ -231,9 +233,7 @@ export default function GastosIndex({
                                             {vale.concepto}
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap">
-                                            {vale.placa
-                                                ? formatearPlaca(vale.placa)
-                                                : 'General'}
+                                            {vale.para ?? 'General'}
                                         </TableCell>
                                         <TableCell>
                                             {vale.solicitado_por ?? '—'}
@@ -273,6 +273,7 @@ export default function GastosIndex({
                         areaDelUsuario={areaDelUsuario}
                         categorias={categorias}
                         vehiculos={vehiculos}
+                        conductores={conductores}
                         maximoKb={maximoKb}
                     />
                 </>

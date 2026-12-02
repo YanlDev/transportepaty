@@ -25,6 +25,8 @@ export type ValeGastoCabecera = {
     monto: number;
     beneficiario: string;
     placa: string | null;
+    /** «Tracto VEP-897», «Conductor Juan Pérez»; null si es general del área. */
+    para: string | null;
     solicitado_por: string | null;
     solicitado: string | null;
 };

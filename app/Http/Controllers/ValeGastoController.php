@@ -7,6 +7,7 @@ use App\Enums\EstadoValeCompra;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\ValeGastoRequest;
 use App\Models\CategoriaGasto;
+use App\Models\Conductor;
 use App\Models\User;
 use App\Models\ValeGasto;
 use App\Models\Vehiculo;
@@ -50,7 +51,7 @@ class ValeGastoController extends Controller
         $propios = fn ($query) => $query->when(! $veTodos, fn ($query) => $query->where('solicitado_por', $usuario->id));
 
         $vales = ValeGasto::query()
-            ->with(['categoria:id,nombre', 'solicitante:id,name', 'vehiculo:id,placa'])
+            ->with(['categoria:id,nombre', 'solicitante:id,name', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos'])
             ->tap($propios)
             ->when($estado !== null, fn ($query) => $query->vigentes()->where('estado', $estado))
             ->when($area !== null, fn ($query) => $query->where('area', $area))
@@ -78,8 +79,11 @@ class ValeGastoController extends Controller
                         'vales' => $categoria->vales_count,
                     ])->all()
                 : null,
-            'vehiculos' => Vehiculo::query()->orderBy('placa')->get(['id', 'placa'])
-                ->map(fn (Vehiculo $vehiculo): array => ['id' => $vehiculo->id, 'placa' => $vehiculo->placa])->all(),
+            // Para decir de qué es el gasto: un tracto, una carreta o un conductor.
+            'vehiculos' => Vehiculo::query()->orderBy('placa')->get(['id', 'placa', 'tipo'])
+                ->map(fn (Vehiculo $vehiculo): array => ['id' => $vehiculo->id, 'placa' => $vehiculo->placa, 'tipo' => $vehiculo->tipo->value])->all(),
+            'conductores' => Conductor::query()->orderBy('apellidos')->orderBy('nombres')->get(['id', 'nombres', 'apellidos'])
+                ->map(fn (Conductor $conductor): array => ['id' => $conductor->id, 'nombre' => $conductor->nombre_completo])->all(),
             'areaDelUsuario' => AreaGasto::deUsuario($usuario)->value,
             'porAprobar' => ValeGasto::query()->vigentes()->tap($propios)->where('estado', EstadoValeCompra::Solicitado)->count(),
             'veTodos' => $veTodos,
@@ -106,6 +110,7 @@ class ValeGastoController extends Controller
                 'monto' => $datos['monto'],
                 'beneficiario' => $datos['beneficiario'],
                 'vehiculo_id' => $datos['vehiculo_id'] ?? null,
+                'conductor_id' => $datos['conductor_id'] ?? null,
                 'solicitado_por' => $usuario->id,
             ]);
 
@@ -126,7 +131,7 @@ class ValeGastoController extends Controller
     {
         $this->authorize('view', $vale);
 
-        $vale->load(['categoria:id,nombre', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'vehiculo:id,placa', 'media']);
+        $vale->load(['categoria:id,nombre', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos', 'media']);
 
         $usuario = $request->user();
 
@@ -236,6 +241,8 @@ class ValeGastoController extends Controller
             'monto' => (float) $vale->monto,
             'beneficiario' => $vale->beneficiario,
             'placa' => $vale->vehiculo?->placa,
+            // «Tracto VEP-897», «Conductor Juan Pérez»; null si es general.
+            'para' => $vale->para(),
             'solicitado_por' => $vale->solicitante?->name,
             'solicitado' => $vale->created_at?->toIso8601String(),
         ];

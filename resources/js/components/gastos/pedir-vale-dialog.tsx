@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialogo-responsivo';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Segmentado } from '@/components/ui/segmentado';
 import {
     Select,
     SelectContent,
@@ -27,7 +28,15 @@ import { formatearPlaca } from '@/lib/format';
 import type { EnumOption } from '@/types/fleet';
 import type { CategoriaGasto } from '@/types/gastos';
 
-const SIN_UNIDAD = 'ninguna';
+/** Para qué es el gasto: de eso sale si se elige una unidad o un conductor. */
+type Destino = 'general' | 'tracto' | 'carreta' | 'conductor';
+
+const DESTINOS = [
+    { valor: 'general', etiqueta: 'General del área' },
+    { valor: 'tracto', etiqueta: 'Tracto' },
+    { valor: 'carreta', etiqueta: 'Carreta' },
+    { valor: 'conductor', etiqueta: 'Conductor' },
+] as const;
 
 type FormData = {
     area: string;
@@ -37,6 +46,7 @@ type FormData = {
     monto: string;
     beneficiario: string;
     vehiculo_id: string;
+    conductor_id: string;
     sustento: File[];
 };
 
@@ -51,6 +61,7 @@ export function PedirValeDialog({
     areaDelUsuario,
     categorias,
     vehiculos,
+    conductores,
     maximoKb,
 }: {
     open: boolean;
@@ -58,31 +69,67 @@ export function PedirValeDialog({
     areas: EnumOption[];
     areaDelUsuario: string;
     categorias: CategoriaGasto[];
-    vehiculos: { id: number; placa: string }[];
+    vehiculos: { id: number; placa: string; tipo: string }[];
+    conductores: { id: number; nombre: string }[];
     maximoKb: number;
 }) {
-    const { data, setData, transform, post, processing, progress, errors } =
-        useForm<FormData>({
-            area: areaDelUsuario,
-            categoria_gasto_id: '',
-            concepto: '',
-            motivo: '',
-            monto: '',
-            beneficiario: '',
-            vehiculo_id: SIN_UNIDAD,
-            sustento: [],
-        });
+    const {
+        data,
+        setData,
+        setError,
+        transform,
+        post,
+        processing,
+        progress,
+        errors,
+    } = useForm<FormData>({
+        area: areaDelUsuario,
+        categoria_gasto_id: '',
+        concepto: '',
+        motivo: '',
+        monto: '',
+        beneficiario: '',
+        vehiculo_id: '',
+        conductor_id: '',
+        sustento: [],
+    });
     const [preparando, setPreparando] = useState(false);
+    const [destino, setDestino] = useState<Destino>('general');
+    const unidades = vehiculos.filter((vehiculo) => vehiculo.tipo === destino);
     const errores = errors as Record<string, string | undefined>;
 
     transform((datos) => ({
         ...datos,
-        vehiculo_id:
-            datos.vehiculo_id === SIN_UNIDAD ? null : datos.vehiculo_id,
+        vehiculo_id: datos.vehiculo_id === '' ? null : datos.vehiculo_id,
+        conductor_id: datos.conductor_id === '' ? null : datos.conductor_id,
     }));
+
+    // Al cambiar de destino se limpia lo elegido antes: un gasto es de una
+    // unidad o de un conductor, no de los dos.
+    const elegirDestino = (valor: Destino) => {
+        setDestino(valor);
+        setData((actual) => ({ ...actual, vehiculo_id: '', conductor_id: '' }));
+    };
 
     const enviar = (evento: React.FormEvent) => {
         evento.preventDefault();
+
+        // Si dijo que es de una unidad o de un conductor, tiene que decir cuál.
+        if (
+            (destino === 'tracto' || destino === 'carreta') &&
+            data.vehiculo_id === ''
+        ) {
+            setError('vehiculo_id', 'Elige la placa.');
+
+            return;
+        }
+
+        if (destino === 'conductor' && data.conductor_id === '') {
+            setError('conductor_id', 'Elige al conductor.');
+
+            return;
+        }
+
         post(store().url, { preserveScroll: true });
     };
 
@@ -223,37 +270,80 @@ export function PedirValeDialog({
                         </Field>
                     </div>
 
-                    <Field
-                        label="Unidad"
-                        error={errors.vehiculo_id}
-                        ayuda="Solo si el gasto es de una unidad."
-                    >
-                        {(id) => (
-                            <Select
-                                value={data.vehiculo_id}
-                                onValueChange={(valor) =>
-                                    setData('vehiculo_id', valor)
-                                }
-                            >
-                                <SelectTrigger id={id} className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={SIN_UNIDAD}>
-                                        Ninguna: gasto general del área
-                                    </SelectItem>
-                                    {vehiculos.map((vehiculo) => (
-                                        <SelectItem
-                                            key={vehiculo.id}
-                                            value={String(vehiculo.id)}
-                                        >
-                                            {formatearPlaca(vehiculo.placa)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        )}
-                    </Field>
+                    <div className="grid gap-1.5">
+                        <span className="text-sm font-medium">
+                            ¿Para qué es el gasto?
+                        </span>
+                        <Segmentado
+                            aria-label="Para qué es el gasto"
+                            variante="suave"
+                            valor={destino}
+                            onCambiar={elegirDestino}
+                            opciones={DESTINOS}
+                        />
+                    </div>
+
+                    {(destino === 'tracto' || destino === 'carreta') && (
+                        <Field
+                            label={destino === 'tracto' ? 'Tracto' : 'Carreta'}
+                            error={errors.vehiculo_id}
+                            required
+                        >
+                            {(id) => (
+                                <Select
+                                    value={data.vehiculo_id}
+                                    onValueChange={(valor) =>
+                                        setData('vehiculo_id', valor)
+                                    }
+                                >
+                                    <SelectTrigger id={id} className="w-full">
+                                        <SelectValue placeholder="Elige la placa" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {unidades.map((vehiculo) => (
+                                            <SelectItem
+                                                key={vehiculo.id}
+                                                value={String(vehiculo.id)}
+                                            >
+                                                {formatearPlaca(vehiculo.placa)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </Field>
+                    )}
+
+                    {destino === 'conductor' && (
+                        <Field
+                            label="Conductor"
+                            error={errors.conductor_id}
+                            required
+                        >
+                            {(id) => (
+                                <Select
+                                    value={data.conductor_id}
+                                    onValueChange={(valor) =>
+                                        setData('conductor_id', valor)
+                                    }
+                                >
+                                    <SelectTrigger id={id} className="w-full">
+                                        <SelectValue placeholder="Elige al conductor" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {conductores.map((conductor) => (
+                                            <SelectItem
+                                                key={conductor.id}
+                                                value={String(conductor.id)}
+                                            >
+                                                {conductor.nombre}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </Field>
+                    )}
 
                     <div className="grid gap-1.5">
                         <span className="text-sm font-medium">

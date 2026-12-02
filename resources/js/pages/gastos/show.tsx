@@ -12,11 +12,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { StatusBadge } from '@/components/ui/status-badge';
-import {
-    formatearFechaHora,
-    formatearPlaca,
-    formatearSoles,
-} from '@/lib/format';
+import { formatearFechaHora, formatearSoles } from '@/lib/format';
 import { TONO_VALE_GASTO } from '@/types/gastos';
 import type { ValeGastoDetalle } from '@/types/gastos';
 
@@ -152,9 +148,7 @@ export default function GastoShow({ vale, puede, esPropio }: Props) {
                     </Dato>
                     <Dato titulo="Se le paga a">{vale.beneficiario}</Dato>
                     <Dato titulo="Para">
-                        {vale.placa
-                            ? `Unidad ${formatearPlaca(vale.placa)}`
-                            : 'Gasto general del área'}
+                        {vale.para ?? 'Gasto general del área'}
                     </Dato>
                     <Dato titulo="Área">{vale.area}</Dato>
                     <Dato titulo="Categoría">{vale.categoria}</Dato>

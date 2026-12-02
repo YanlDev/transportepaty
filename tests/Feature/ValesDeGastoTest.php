@@ -3,7 +3,9 @@
 use App\Enums\AreaGasto;
 use App\Enums\EstadoValeCompra;
 use App\Enums\TipoAlerta;
+use App\Enums\TipoVehiculo;
 use App\Models\CategoriaGasto;
+use App\Models\Conductor;
 use App\Models\User;
 use App\Models\ValeGasto;
 use App\Models\Vehiculo;
@@ -104,6 +106,35 @@ it('does not offer an inactive category', function (): void {
             'beneficiario' => 'Alguien',
         ])
         ->assertSessionHasErrors('categoria_gasto_id');
+});
+
+it('says what the expense is for: a truck, a trailer or a driver, never two at once', function (): void {
+    $tracto = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto, 'placa' => 'VEP-897']);
+    $carreta = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Carreta, 'placa' => 'BCX-988']);
+    $conductor = Conductor::factory()->create(['nombres' => 'Juan', 'apellidos' => 'Pérez Quispe']);
+
+    expect(valePedidoPor($this->operaciones, ['vehiculo_id' => $tracto->id])->para())->toBe('Tracto VEP-897')
+        ->and(valePedidoPor($this->operaciones, ['vehiculo_id' => $carreta->id])->para())->toBe('Carreta BCX-988')
+        ->and(valePedidoPor($this->operaciones, ['conductor_id' => $conductor->id])->para())->toBe('Conductor Juan Pérez Quispe')
+        ->and(valePedidoPor($this->operaciones)->para())->toBeNull();
+
+    actingAs($this->operaciones)
+        ->post(route('gastos.store'), [
+            'categoria_gasto_id' => CategoriaGasto::query()->where('nombre', 'Peajes')->value('id'),
+            'concepto' => 'Peajes', 'motivo' => 'De la unidad y del conductor a la vez', 'monto' => 10, 'beneficiario' => 'Peaje',
+            'vehiculo_id' => $tracto->id, 'conductor_id' => $conductor->id,
+        ])
+        ->assertSessionHasErrors('conductor_id');
+
+    $delConductor = ValeGasto::query()->whereNotNull('conductor_id')->sole();
+
+    actingAs($this->gerencia)->get(route('gastos.show', $delConductor))
+        ->assertInertia(fn (Assert $page) => $page->where('vale.para', 'Conductor Juan Pérez Quispe'));
+
+    actingAs($this->operaciones)->get(route('gastos.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('vehiculos', fn ($vehiculos): bool => collect($vehiculos)->pluck('tipo', 'placa')->all() === ['BCX-988' => 'carreta', 'VEP-897' => 'tracto'])
+            ->where('conductores.0.nombre', 'Juan Pérez Quispe'));
 });
 
 it('shows each requester only their own vales, and everything to gerencia', function (): void {

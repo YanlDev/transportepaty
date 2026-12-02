@@ -31,7 +31,8 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string $motivo Para qué.
  * @property string $monto En soles.
  * @property string $beneficiario A quién se le paga.
- * @property int|null $vehiculo_id La unidad del gasto; null si es general del área.
+ * @property int|null $vehiculo_id La unidad (tracto o carreta) del gasto; null si no es de una unidad.
+ * @property int|null $conductor_id El conductor del gasto; null si no es de un conductor.
  * @property int|null $solicitado_por
  * @property int|null $aprobado_por
  * @property Carbon|null $aprobado_at
@@ -44,12 +45,13 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property Carbon|null $created_at
  * @property-read CategoriaGasto $categoria
  * @property-read Vehiculo|null $vehiculo
+ * @property-read Conductor|null $conductor
  * @property-read User|null $solicitante
  * @property-read User|null $aprobador
  * @property-read User|null $rechazadoPor
  */
 #[Fillable([
-    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario', 'vehiculo_id',
+    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario', 'vehiculo_id', 'conductor_id',
     'solicitado_por', 'aprobado_por', 'aprobado_at', 'rechazado_por', 'rechazado_at', 'motivo_rechazo',
     'anulado_at', 'anulado_por', 'motivo_anulacion',
 ])]
@@ -89,6 +91,27 @@ class ValeGasto extends Model implements HasMedia
     public function vehiculo(): BelongsTo
     {
         return $this->belongsTo(Vehiculo::class)->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<Conductor, $this>
+     */
+    public function conductor(): BelongsTo
+    {
+        return $this->belongsTo(Conductor::class);
+    }
+
+    /**
+     * Para qué es el gasto, en una línea: «Tracto VEP-897», «Carreta
+     * BCX-988», «Conductor Juan Pérez», o null si es general del área.
+     */
+    public function para(): ?string
+    {
+        return match (true) {
+            $this->vehiculo !== null => "{$this->vehiculo->tipo->label()} {$this->vehiculo->placa}",
+            $this->conductor !== null => "Conductor {$this->conductor->nombre_completo}",
+            default => null,
+        };
     }
 
     /**

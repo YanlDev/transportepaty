@@ -32,6 +32,8 @@ class ValeGastoRequest extends FormRequest
             'monto' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'beneficiario' => ['required', 'string', 'min:3', 'max:255'],
             'vehiculo_id' => ['nullable', 'integer', Rule::exists('vehiculos', 'id')],
+            // De una unidad o de un conductor, no de los dos.
+            'conductor_id' => ['nullable', 'integer', 'prohibits:vehiculo_id', Rule::exists('conductores', 'id')],
             'sustento' => ['nullable', 'array', 'max:3'],
             'sustento.*' => ReglasDeArchivo::imagenOPdf(),
         ];
