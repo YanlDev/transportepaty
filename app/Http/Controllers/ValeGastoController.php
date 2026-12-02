@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Los vales de gasto: cualquier área pide plata para algo que no pasa por el
  * almacén, diciendo en qué categoría cae y para qué es; gerencia lo aprueba
- * o lo rechaza. Quien pide ve los suyos; gerencia y contabilidad, todos.
+ * o lo rechaza. Quien pide ve los suyos; gerencia, todos.
  */
 class ValeGastoController extends Controller
 {

@@ -57,23 +57,26 @@ it('lets every area request a vale, tagged with its area', function (string $rol
         ->and($vale->numero())->toStartWith('VG-');
 })->with([
     'operaciones' => ['operaciones', AreaGasto::Operaciones],
-    'taller' => ['taller', AreaGasto::Taller],
     'abastecimiento' => ['abastecimiento', AreaGasto::Abastecimiento],
-    'contabilidad' => ['contador', AreaGasto::Contabilidad],
+    'facturación' => ['facturacion', AreaGasto::Facturacion],
     'rrhh' => ['rrhh', AreaGasto::Rrhh],
-    'almacén' => ['almacen', AreaGasto::Almacen],
+    'seguridad y salud ocupacional' => ['sso', AreaGasto::Sso],
+    'centro de control' => ['centro_control', AreaGasto::CentroControl],
+    'ti' => ['ti', AreaGasto::Ti],
+    // El administrador es Programación.
+    'programación' => ['admin', AreaGasto::Programacion],
 ]);
 
 it('keeps the unit, a corrected area and the supporting files', function (): void {
     $unidad = Vehiculo::factory()->create();
 
     $vale = valePedidoPor($this->operaciones, [
-        'area' => AreaGasto::Taller->value,
+        'area' => AreaGasto::Ti->value,
         'vehiculo_id' => $unidad->id,
         'sustento' => [UploadedFile::fake()->image('cotizacion.jpg', 600, 800)],
     ]);
 
-    expect($vale->area)->toBe(AreaGasto::Taller)
+    expect($vale->area)->toBe(AreaGasto::Ti)
         ->and($vale->vehiculo_id)->toBe($unidad->id)
         ->and($vale->getMedia('sustento'))->toHaveCount(1);
 
@@ -103,7 +106,7 @@ it('does not offer an inactive category', function (): void {
         ->assertSessionHasErrors('categoria_gasto_id');
 });
 
-it('shows each requester only their own vales, and everything to gerencia and contabilidad', function (): void {
+it('shows each requester only their own vales, and everything to gerencia', function (): void {
     $deOperaciones = valePedidoPor($this->operaciones);
     $deRrhh = valePedidoPor($this->rrhh);
 
@@ -117,11 +120,14 @@ it('shows each requester only their own vales, and everything to gerencia and co
 
     actingAs($this->operaciones)->get(route('gastos.show', $deRrhh))->assertForbidden();
 
-    foreach ([$this->gerencia, $this->contador] as $quien) {
-        actingAs($quien)->get(route('gastos.index'))
-            ->assertInertia(fn (Assert $page) => $page->has('vales.data', 2)->where('veTodos', true)->where('porAprobar', 2));
-        actingAs($quien)->get(route('gastos.show', $deRrhh))->assertSuccessful();
-    }
+    actingAs($this->gerencia)->get(route('gastos.index'))
+        ->assertInertia(fn (Assert $page) => $page->has('vales.data', 2)->where('veTodos', true)->where('porAprobar', 2));
+    actingAs($this->gerencia)->get(route('gastos.show', $deRrhh))->assertSuccessful();
+
+    // Facturación cobra; gastar es de gerencia: no ve los vales de las demás.
+    actingAs($this->contador)->get(route('gastos.index'))
+        ->assertInertia(fn (Assert $page) => $page->has('vales.data', 0)->where('veTodos', false));
+    actingAs($this->contador)->get(route('gastos.show', $deRrhh))->assertForbidden();
 
     actingAs($this->gerencia)->get(route('gastos.index', ['area' => 'rrhh']))
         ->assertInertia(fn (Assert $page) => $page->has('vales.data', 1)->where('vales.data.0.id', $deRrhh->id));

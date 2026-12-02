@@ -55,7 +55,7 @@ type Props = {
 
 /**
  * Los vales de gasto: lo que cada área pide para gastar fuera del almacén.
- * Quien pide ve los suyos; gerencia y contabilidad, los de todos.
+ * Quien pide ve los suyos; gerencia, los de todos.
  */
 export default function GastosIndex({
     vales,

@@ -182,8 +182,9 @@ enum RolBase: string
                 Permiso::AbastecimientoVer, Permiso::AbastecimientoViaticos,
                 Permiso::CobranzaVer, Permiso::CobranzaGestionar, Permiso::CobranzaAnular, Permiso::CobranzaCerrarMes,
                 Permiso::CuentasVer, Permiso::CuentasGestionar,
-                // Ve los vales de todas las áreas: es quien después los paga.
-                Permiso::GastosVer, Permiso::GastosSolicitar,
+                // Pide sus vales de gasto como cualquier área; los de las
+                // demás no los ve: facturación cobra, gerencia gasta.
+                Permiso::GastosSolicitar,
             ],
 
             // El padrón de conductores y la asistencia, sin borrar.
