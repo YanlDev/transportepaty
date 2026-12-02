@@ -394,12 +394,12 @@ it('offers the soat only for tractos', function (): void {
         ->get(route('vehiculos.show', $tracto))
         ->assertInertia(fn (Assert $page) => $page
             ->component('vehiculos/show')
-            ->has('tiposDocumento', 7)
+            ->has('tiposDocumento', 8)
         );
 
     actingAs($admin)
         ->get(route('vehiculos.show', $carreta))
-        ->assertInertia(fn (Assert $page) => $page->has('tiposDocumento', 6));
+        ->assertInertia(fn (Assert $page) => $page->has('tiposDocumento', 7));
 });
 
 it('muestra el semáforo documental en el listado', function (): void {
