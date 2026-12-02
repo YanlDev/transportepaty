@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permiso;
 use App\Models\OrdenTrabajo;
 use App\Models\Viaje;
 use App\Services\RelojOperativo;
@@ -23,6 +24,16 @@ class DashboardController extends Controller
 
         if ($usuario !== null && $usuario->cannot('ver-tablero') && $usuario->can('verAsignadas', OrdenTrabajo::class)) {
             return to_route('mis-ordenes.index');
+        }
+
+        // Quien solo mira los viajes o solo pide vales de gasto (Seguridad,
+        // Centro de Control, TI) tampoco tiene tablero: entra a lo suyo.
+        if ($usuario !== null && $usuario->cannot('ver-tablero')) {
+            foreach ([[Permiso::ViajesVer, 'viajes.index'], [Permiso::GastosSolicitar, 'gastos.index'], [Permiso::GastosVer, 'gastos.index']] as [$permiso, $ruta]) {
+                if ($usuario->checkPermissionTo($permiso)) {
+                    return to_route($ruta);
+                }
+            }
         }
 
         $this->authorize('ver-tablero');

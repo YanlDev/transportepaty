@@ -54,9 +54,10 @@ function alertasDe(User $usuario): array
 }
 
 it('tells the workshop when a ticket is programmed, not whoever programmed it', function (): void {
-    $taller = actorConRol('taller');
+    // El OK de salida lo da operaciones, que hace de taller.
+    $taller = actorConRol('operaciones');
     $abastecimiento = actorConRol('abastecimiento');
-    $programador = actorConRol('admin')->assignRole('taller');
+    $programador = actorConRol('admin')->assignRole('operaciones');
 
     actingAs($programador)->post(route('vueltas.store'), [
         'tracto_id' => $this->tracto->id,
@@ -120,7 +121,7 @@ it('tells operations when the first GR is assigned to a programmed ticket, once'
 });
 
 it('tells accounting when a ticket gets closed', function (): void {
-    $contador = actorConRol('contador');
+    $contador = actorConRol('facturacion');
     $vuelta = Vuelta::factory()->create(['tracto_id' => $this->tracto->id, 'llegada_el' => now()->toDateString()]);
 
     actingAs(actorConRol('admin'))->post(route('vueltas.cerrar', $vuelta))->assertSessionHas('toast.type', 'success');
@@ -272,7 +273,7 @@ it('lets only whoever may configure alerts see and change them', function (): vo
             ->has('tipos', count(TipoAlerta::cases()))
             ->where('tipos.0.tipo', 'ticket_programado')
             // Sin configurar, salen con sus valores de fábrica.
-            ->where('tipos.0.roles', ['taller'])
+            ->where('tipos.0.roles', ['operaciones'])
             ->where('tipos.0.por_app', true)
             ->where('tipos.0.por_whatsapp', false));
 });
@@ -286,7 +287,7 @@ it('saves how an alert is sent and to whom', function (): void {
             'activa' => true,
             'por_app' => true,
             'por_whatsapp' => true,
-            'roles' => ['contador', 'gerencia'],
+            'roles' => ['facturacion', 'gerencia'],
             'usuarios' => [$gerente->id],
             'areas' => [$area->id],
         ])
@@ -296,7 +297,7 @@ it('saves how an alert is sent and to whom', function (): void {
 
     expect($configuracion->exists)->toBeTrue()
         ->and($configuracion->por_whatsapp)->toBeTrue()
-        ->and($configuracion->roles)->toBe(['contador', 'gerencia'])
+        ->and($configuracion->roles)->toBe(['facturacion', 'gerencia'])
         ->and($configuracion->usuarios)->toBe([$gerente->id])
         ->and($configuracion->areas)->toBe([$area->id])
         ->and($configuracion->hora)->toBeNull();
@@ -387,7 +388,7 @@ it('sends the documents summary once a day, after its hour', function (): void {
 
 it('sends no summary when there is nothing to tell', function (): void {
     $admin = actorConRol('admin');
-    $contador = actorConRol('contador');
+    $contador = actorConRol('facturacion');
     $this->travelTo(CarbonImmutable::parse('2026-11-03 09:00', 'America/Lima'));
 
     artisan('transpaty:alertas-diarias');
@@ -397,7 +398,7 @@ it('sends no summary when there is nothing to tell', function (): void {
 });
 
 it('sends the overdue invoices to accounting with what is still owed', function (): void {
-    $contador = actorConRol('contador');
+    $contador = actorConRol('facturacion');
     $this->travelTo(CarbonImmutable::parse('2026-11-03 09:00', 'America/Lima'));
     Factura::factory()->create([
         'numero' => 'E001-00100',

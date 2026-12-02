@@ -3,14 +3,19 @@
 namespace App\Enums;
 
 /**
- * Los roles base de la empresa, uno por área de trabajo del circuito del
- * ticket, con lo que le corresponde a cada uno. Viven en código (como los
+ * Los roles base de la empresa: las áreas que existen de verdad, con el
+ * paquete de permisos con que nace cada una. Viven en código (como los
  * permisos) para que todos los ambientes tengan los mismos y cada permiso
  * nuevo le llegue a quien le toca.
  *
  * Desde el panel se pueden ajustar y crear roles propios; lo de acá es el
  * punto de partida: se aplica al crear un permiso nuevo y al reordenar los
  * roles con una migración.
+ *
+ * Programación es el administrador del sistema (`admin`). «Taller»,
+ * «Almacén» y «Contador» fueron roles hasta el 02-12-2026 y nadie los tenía:
+ * su trabajo es de Operaciones y de Facturación. Siguen acá, retirados, para
+ * las migraciones que los nombran.
  *
  * Borrar (unidades, conductores, GR, clientes, cotizaciones) es solo del
  * administrador: deja huecos en el historial.
@@ -19,13 +24,59 @@ enum RolBase: string
 {
     case Admin = 'admin';
     case Gerencia = 'gerencia';
+    case AsistenteGerencia = 'asistente_gerencia';
     case Operaciones = 'operaciones';
-    case Taller = 'taller';
+    case Sso = 'sso';
+    case CentroControl = 'centro_control';
     case Abastecimiento = 'abastecimiento';
-    case Contador = 'contador';
     case Rrhh = 'rrhh';
-    case Almacen = 'almacen';
+    case Ti = 'ti';
     case Mecanico = 'mecanico';
+    case Facturacion = 'facturacion';
+
+    /** Retirados: ya no son roles de la empresa. */
+    case Taller = 'taller';
+    case Contador = 'contador';
+    case Almacen = 'almacen';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Admin => 'Programación (administrador)',
+            self::Gerencia => 'Gerencia',
+            self::AsistenteGerencia => 'Asistente de Gerencia',
+            self::Operaciones => 'Operaciones',
+            self::Sso => 'Seguridad y Salud Ocupacional',
+            self::CentroControl => 'Centro de Control',
+            self::Abastecimiento => 'Abastecimiento',
+            self::Rrhh => 'Recursos Humanos',
+            self::Ti => 'TI',
+            self::Mecanico => 'Mecánicos',
+            self::Facturacion => 'Facturación',
+            self::Taller => 'Taller (retirado)',
+            self::Contador => 'Contador (retirado)',
+            self::Almacen => 'Almacén (retirado)',
+        };
+    }
+
+    /**
+     * Si dejó de ser un rol de la empresa. Los retirados no se crean en
+     * ningún ambiente ni reciben los permisos nuevos.
+     */
+    public function estaRetirado(): bool
+    {
+        return in_array($this, [self::Taller, self::Contador, self::Almacen], true);
+    }
+
+    /**
+     * Los roles que existen hoy en la empresa.
+     *
+     * @return list<self>
+     */
+    public static function vigentes(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $rol): bool => ! $rol->estaRetirado()));
+    }
 
     /**
      * @return list<Permiso>
@@ -38,7 +89,9 @@ enum RolBase: string
             // Ve todo y casi no modifica nada: aprueba las compras (y pide
             // las suyas, que nacen aprobadas), el combustible por encima del
             // tope y el de una unidad no apta.
-            self::Gerencia => [
+            // La asistente de gerencia hace lo mismo que gerencia: también
+            // aprueba y paga.
+            self::Gerencia, self::AsistenteGerencia => [
                 ...array_values(array_filter(Permiso::cases(), fn (Permiso $permiso): bool => str_ends_with($permiso->value, '.ver'))),
                 Permiso::AbastecimientoExcederTope, Permiso::AbastecimientoDespacharNoApta,
                 Permiso::AlmacenVerCostos,
@@ -51,7 +104,10 @@ enum RolBase: string
             ],
 
             // Programa los tickets, sube y asigna las GR, registra la llegada
-            // y avisa. Mantiene el padrón de unidades, sin borrar.
+            // y avisa. Mantiene el padrón de unidades, sin borrar. Además
+            // hace de taller y de almacén: da el OK de salida, lleva las
+            // órdenes de trabajo, el mantenimiento, lo que entra y sale del
+            // almacén, y pide las compras con sus cotizaciones.
             self::Operaciones => [
                 Permiso::TableroVer,
                 Permiso::ProgramacionVer, Permiso::ProgramacionCrear, Permiso::ProgramacionEditar,
@@ -72,6 +128,21 @@ enum RolBase: string
                 // El jefe de operaciones pide y aprueba lo de una unidad
                 // parada en ruta.
                 Permiso::ComprasVer, Permiso::ComprasSolicitar, Permiso::ComprasAprobarEmergencia,
+                Permiso::GastosSolicitar,
+                // Lo que era del taller.
+                Permiso::TallerRevisar,
+                Permiso::MantenimientoRegistrarKm, Permiso::MantenimientoLlantas, Permiso::MantenimientoEquipamiento,
+                // Lo que era del almacén.
+                Permiso::AlmacenVer, Permiso::AlmacenVerCostos, Permiso::AlmacenCatalogo,
+                Permiso::AlmacenIngresar, Permiso::AlmacenDespachar,
+                Permiso::AlmacenInventariar, Permiso::AlmacenAnular,
+            ],
+
+            // Seguridad y Salud Ocupacional, Centro de Control y TI miran:
+            // las GR y los viajes, y los datos de los conductores. Como el
+            // resto del personal administrativo, piden vales de gasto.
+            self::Sso, self::CentroControl, self::Ti => [
+                Permiso::ViajesVer, Permiso::ConductoresVer,
                 Permiso::GastosSolicitar,
             ],
 
@@ -103,8 +174,9 @@ enum RolBase: string
                 Permiso::GastosSolicitar,
             ],
 
-            // Factura, cobra, corrige viáticos y liquida los tickets.
-            self::Contador => [
+            // Factura los fletes, les hace el seguimiento y registra lo que
+            // pagaron los clientes. Las compras no son suyas: son de gerencia.
+            self::Facturacion, self::Contador => [
                 Permiso::TableroVer, Permiso::ProgramacionVer, Permiso::ProgramacionCerrar,
                 Permiso::ViajesVer, Permiso::VehiculosVer,
                 Permiso::AbastecimientoVer, Permiso::AbastecimientoViaticos,

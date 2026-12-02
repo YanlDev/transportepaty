@@ -50,8 +50,8 @@ class SincronizadorPermisos
 
         // Los roles base existen en todos los ambientes, aunque nadie los
         // haya creado a mano.
-        foreach (RolBase::valores() as $nombre) {
-            Role::findOrCreate($nombre, self::GUARD);
+        foreach (RolBase::vigentes() as $rol) {
+            Role::findOrCreate($rol->value, self::GUARD);
         }
 
         Role::findOrCreate(self::ROL_ADMIN, self::GUARD)
@@ -84,7 +84,7 @@ class SincronizadorPermisos
     {
         $this->sincronizar();
 
-        foreach (RolBase::cases() as $rol) {
+        foreach (RolBase::vigentes() as $rol) {
             Role::findOrCreate($rol->value, self::GUARD)
                 ->syncPermissions(array_map(fn (Permiso $permiso): string => $permiso->value, $rol->permisos()));
         }

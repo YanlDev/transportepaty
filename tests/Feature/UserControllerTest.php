@@ -10,7 +10,7 @@ use Spatie\Permission\Models\Role;
 use function Pest\Laravel\actingAs;
 
 beforeEach(function (): void {
-    foreach (['admin', 'visor', 'contador'] as $role) {
+    foreach (['admin', 'visor', 'facturacion'] as $role) {
         Role::findOrCreate($role, 'web');
     }
 });
@@ -50,7 +50,7 @@ it('forbids non-admins from the user list', function (): void {
         ->get(route('usuarios.index'))
         ->assertForbidden();
 
-    actingAs(actorConRol('contador'))
+    actingAs(actorConRol('facturacion'))
         ->get(route('usuarios.index'))
         ->assertForbidden();
 });
@@ -82,8 +82,8 @@ it('only offers the roles that exist', function (): void {
         ->assertInertia(fn (Assert $page) => $page
             ->component('usuarios/create')
             // Los roles base, más el de prueba de solo lectura.
-            ->where('roles', fn ($roles): bool => collect($roles)->pluck('name')->sort()->values()->all() === collect([...RolBase::valores(), 'visor'])->sort()->values()->all())
-            ->where('roles', fn ($roles): bool => collect(collect($roles)->firstWhere('name', 'contador')['permisos'])->contains('viajes.ver'))
+            ->where('roles', fn ($roles): bool => collect($roles)->pluck('name')->sort()->values()->all() === collect([...array_map(fn (RolBase $rol): string => $rol->value, RolBase::vigentes()), 'visor'])->sort()->values()->all())
+            ->where('roles', fn ($roles): bool => collect(collect($roles)->firstWhere('name', 'facturacion')['permisos'])->contains('viajes.ver'))
         );
 });
 
@@ -206,7 +206,7 @@ it('lets an admin reset a user password', function (): void {
 
 it('gives a user a leave instead of deleting them, and they cannot log in anymore', function (): void {
     $user = User::factory()->create(['username' => 'dejo', 'password' => 'secreta-123']);
-    $user->assignRole('contador');
+    $user->assignRole('facturacion');
 
     actingAs(actorConRol('admin'))
         ->post(route('usuarios.baja', $user), ['motivo' => ''])
@@ -226,7 +226,7 @@ it('gives a user a leave instead of deleting them, and they cannot log in anymor
 });
 
 it('logs out a user that was given a leave while their session was open', function (): void {
-    $user = actorConRol('contador');
+    $user = actorConRol('facturacion');
     $user->forceFill(['baja_at' => now()])->save();
 
     actingAs($user)->get(route('dashboard'))->assertRedirect(route('login'));
@@ -253,10 +253,10 @@ it('does not give a leave to oneself or by a non-admin', function (): void {
 });
 
 it('does not send alerts to users on leave', function (): void {
-    actorConRol('contador')->forceFill(['baja_at' => now()])->save();
-    $activo = actorConRol('contador');
+    actorConRol('facturacion')->forceFill(['baja_at' => now()])->save();
+    $activo = actorConRol('facturacion');
 
-    $destinatarios = app(Alertas::class)->destinatarios(ConfiguracionAlerta::factory()->make(['roles' => ['contador'], 'usuarios' => []]));
+    $destinatarios = app(Alertas::class)->destinatarios(ConfiguracionAlerta::factory()->make(['roles' => ['facturacion'], 'usuarios' => []]));
 
     expect($destinatarios->pluck('id')->all())->toBe([$activo->id]);
 });

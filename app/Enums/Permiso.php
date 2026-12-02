@@ -296,7 +296,7 @@ enum Permiso: string
     {
         return array_values(array_map(
             fn (RolBase $rol): string => $rol->value,
-            array_filter(RolBase::cases(), fn (RolBase $rol): bool => $rol !== RolBase::Admin && $rol->tiene($this)),
+            array_filter(RolBase::vigentes(), fn (RolBase $rol): bool => $rol !== RolBase::Admin && $rol->tiene($this)),
         ));
     }
 

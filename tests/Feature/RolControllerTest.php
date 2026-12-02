@@ -10,13 +10,24 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\artisan;
 
 it('leaves every base role exactly as the catalog of roles says', function (): void {
     $permisosDe = fn (string $rol): array => Role::findByName($rol)->permissions->pluck('name')->sort()->values()->all();
 
-    foreach (RolBase::cases() as $rol) {
+    foreach (RolBase::vigentes() as $rol) {
         expect($permisosDe($rol->value))->toEqualCanonicalizing(array_map(fn (Permiso $permiso): string => $permiso->value, $rol->permisos()));
     }
+
+    // Las áreas que existen en la empresa, ni una más.
+    expect(array_map(fn (RolBase $rol): string => $rol->value, RolBase::vigentes()))->toBe([
+        'admin', 'gerencia', 'asistente_gerencia', 'operaciones', 'sso', 'centro_control',
+        'abastecimiento', 'rrhh', 'ti', 'mecanico', 'facturacion',
+    ]);
+
+    // Taller, almacén y contador se retiraron: su trabajo es de Operaciones
+    // y de Facturación.
+    expect(Role::query()->whereIn('name', ['taller', 'almacen', 'contador'])->exists())->toBeFalse();
 
     // Ya no hay rol de espera.
     expect(Role::query()->where('name', 'visor')->exists())->toBeFalse();
@@ -35,18 +46,63 @@ it('leaves deleting to the admin and settling tickets to fuel and accounting', f
         }
     }
 
-    expect(Permiso::ProgramacionCerrar->rolesPorDefecto())->toEqualCanonicalizing(['abastecimiento', 'contador'])
-        ->and(Permiso::AbastecimientoExcederTope->rolesPorDefecto())->toBe(['gerencia'])
+    expect(Permiso::ProgramacionCerrar->rolesPorDefecto())->toEqualCanonicalizing(['abastecimiento', 'facturacion'])
+        ->and(Permiso::AbastecimientoExcederTope->rolesPorDefecto())->toBe(['gerencia', 'asistente_gerencia'])
         ->and(Permiso::ProgramacionAsignarGr->rolesPorDefecto())->toBe(['operaciones']);
 });
 
+it('lets the areas that only look see trips and drivers, ask for expense vouchers, and land on their own page', function (string $rol): void {
+    $usuario = actorConRol($rol);
+
+    expect($usuario->getAllPermissions()->pluck('name')->all())
+        ->toEqualCanonicalizing(['viajes.ver', 'conductores.ver', 'gastos.solicitar']);
+
+    // No tienen tablero: entran directo a los viajes.
+    actingAs($usuario)->get(route('dashboard'))->assertRedirect(route('viajes.index'));
+    actingAs($usuario)->get(route('viajes.index'))->assertSuccessful();
+    actingAs($usuario)->get(route('conductores.index'))->assertSuccessful();
+    actingAs($usuario)->get(route('gastos.index'))->assertSuccessful();
+    actingAs($usuario)->get(route('almacen.compras.index'))->assertForbidden();
+    actingAs($usuario)->get(route('abastecimiento.index'))->assertForbidden();
+})->with(['sso', 'centro_control', 'ti']);
+
+it('gives the management assistant the same as management, and operaciones the workshop and the warehouse', function (): void {
+    $valores = fn (RolBase $rol): array => array_map(fn (Permiso $permiso): string => $permiso->value, $rol->permisos());
+
+    expect($valores(RolBase::AsistenteGerencia))->toEqualCanonicalizing($valores(RolBase::Gerencia))
+        ->and($valores(RolBase::Operaciones))->toContain('taller.revisar', 'almacen.ingresar', 'almacen.despachar', 'almacen.catalogo', 'compras.solicitar', 'mantenimiento.gestionar')
+        ->and($valores(RolBase::Operaciones))->toHaveCount(count(array_unique($valores(RolBase::Operaciones))))
+        // Facturación cobra; las compras son de gerencia.
+        ->and($valores(RolBase::Facturacion))->toContain('cobranza.gestionar')
+        ->and($valores(RolBase::Facturacion))->not->toContain('compras.ver', 'compras.pagar');
+});
+
+it('leaves everyone but the admin without role or loose permissions, only when told to', function (): void {
+    $admin = actorConRol('admin');
+    $gerente = actorConRol('gerencia')->givePermissionTo('almacen.ingresar');
+    $sinNada = User::factory()->create();
+
+    // Sin --aplicar solo muestra.
+    artisan('usuarios:quitar-accesos')->assertSuccessful();
+    expect($gerente->fresh()->getRoleNames()->all())->toBe(['gerencia']);
+
+    artisan('usuarios:quitar-accesos', ['--aplicar' => true])->assertSuccessful();
+
+    expect($gerente->fresh()->getRoleNames()->all())->toBe([])
+        ->and($gerente->fresh()->getAllPermissions())->toBeEmpty()
+        ->and($admin->fresh()->hasRole('admin'))->toBeTrue()
+        ->and(User::query()->whereKey($sinNada->id)->exists())->toBeTrue()
+        // Las cuentas siguen: solo se quedaron sin acceso.
+        ->and(User::query()->count())->toBe(3);
+});
+
 it('does not restore a permission removed by hand when syncing again', function (): void {
-    Role::findByName('contador')->revokePermissionTo('viajes.ver');
+    Role::findByName('facturacion')->revokePermissionTo('viajes.ver');
     Permission::create(['name' => 'obsoleto.ver', 'guard_name' => 'web']);
 
     app(SincronizadorPermisos::class)->sincronizar();
 
-    expect(Role::findByName('contador')->hasPermissionTo('viajes.ver'))->toBeFalse()
+    expect(Role::findByName('facturacion')->hasPermissionTo('viajes.ver'))->toBeFalse()
         ->and(Permission::where('name', 'obsoleto.ver')->exists())->toBeFalse();
 });
 
@@ -109,19 +165,19 @@ it('creates a role copying the permissions of another', function (): void {
     actingAs(actorConRol('admin'))
         ->post(route('roles.store'), [
             'name' => '  Despachador ',
-            'copiar_de' => Role::findByName('taller')->id,
+            'copiar_de' => Role::findByName('operaciones')->id,
         ])
         ->assertRedirect();
 
     $rol = Role::findByName('despachador');
 
     expect($rol->permissions->pluck('name')->all())
-        ->toEqualCanonicalizing(Role::findByName('taller')->permissions->pluck('name')->all());
+        ->toEqualCanonicalizing(Role::findByName('operaciones')->permissions->pluck('name')->all());
 });
 
 it('rejects a duplicated role name or an unknown permission', function (): void {
     actingAs(actorConRol('admin'))
-        ->post(route('roles.store'), ['name' => 'taller'])
+        ->post(route('roles.store'), ['name' => 'operaciones'])
         ->assertSessionHasErrors('name');
 
     actingAs(actorConRol('admin'))
@@ -154,9 +210,9 @@ it('never lets the admin role be edited or deleted', function (): void {
 });
 
 it('does not delete a role that still has users', function (): void {
-    actingAs(actorConRol('admin'))->delete(route('roles.destroy', Role::findByName('contador')));
+    actingAs(actorConRol('admin'))->delete(route('roles.destroy', Role::findByName('ti')));
 
-    expect(Role::where('name', 'contador')->exists())->toBeFalse();
+    expect(Role::where('name', 'ti')->exists())->toBeFalse();
 
     actorConRol('taller');
     actingAs(actorConRol('admin'))->delete(route('roles.destroy', Role::findByName('taller')));

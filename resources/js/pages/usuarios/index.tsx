@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BajaUsuarioDialog } from '@/components/usuarios/baja-usuario-dialog';
 import { useFiltros } from '@/hooks/use-filtros';
+import { nombreRol } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import type { Paginator, UserListItem } from '@/types/fleet';
 
@@ -42,8 +43,8 @@ const ROLE_BADGES: Record<string, { label: string; className: string }> = {
         className:
             'bg-marca-50 text-marca-700 ring-1 ring-marca-600/20 dark:bg-marca-950 dark:text-marca-300',
     },
-    contador: {
-        label: 'Contador',
+    facturacion: {
+        label: 'Facturación',
         className:
             'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-950 dark:text-emerald-300',
     },
@@ -182,7 +183,7 @@ function UsuarioCard({
     // Los roles creados desde el panel no tienen color propio: van en gris.
     const badge = rol
         ? (ROLE_BADGES[rol] ?? {
-              label: rol.charAt(0).toUpperCase() + rol.slice(1),
+              label: nombreRol(rol),
               className:
                   'bg-muted text-foreground ring-1 ring-border dark:bg-muted',
           })

@@ -673,8 +673,8 @@ it('lets whoever asks for a purchase register a new supplier from the request', 
         )));
 
     // Corregir el padrón sigue siendo de quien mantiene el catálogo:
-    // operaciones pide compras pero no lo mantiene.
-    actingAs(actorConRol('operaciones'))
+    // gerencia pide compras pero no lo mantiene.
+    actingAs(actorConRol('gerencia'))
         ->put(route('almacen.proveedores.update', $proveedor), ['ruc' => '20100136741', 'razon_social' => 'Otro nombre'])
         ->assertForbidden();
 
@@ -707,8 +707,8 @@ it('lets taller create an article that is not in the catalog from the purchase r
         ->get(route('almacen.compras.create'))
         ->assertInertia(fn (Assert $page) => $page->where('articulos', fn ($articulos) => collect($articulos)->contains('id', $articulo->id)));
 
-    // Operaciones pide compras de emergencia, pero el catálogo no es suyo.
-    actingAs(actorConRol('operaciones'))
+    // Gerencia pide compras, pero el catálogo no es suyo.
+    actingAs(actorConRol('gerencia'))
         ->get(route('almacen.compras.create'))
         ->assertInertia(fn (Assert $page) => $page->where('puedeCrearArticulo', false));
 });

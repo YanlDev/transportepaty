@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\Permiso;
+use App\Enums\RolBase;
 use App\Models\Ruta;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -94,6 +96,18 @@ function actorConRol(string $rol): User
             'tablero.ver', 'vehiculos.ver', 'conductores.ver', 'viajes.ver',
             'programacion.ver', 'clientes.ver', 'cotizaciones.ver',
         ]);
+    }
+
+    // «taller», «almacén» y «contador» se retiraron el 02-12-2026 (su trabajo
+    // es de Operaciones y de Facturación). En las pruebas siguen siendo el
+    // paquete de permisos que tenían: sirven para probar a alguien que solo
+    // hace esa parte.
+    $base = RolBase::tryFrom($rol);
+
+    if ($base?->estaRetirado()) {
+        Role::findOrCreate($rol, 'web')->syncPermissions(
+            array_map(fn (Permiso $permiso): string => $permiso->value, $base->permisos()),
+        );
     }
 
     return User::factory()->create()->assignRole($rol);

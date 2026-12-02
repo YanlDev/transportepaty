@@ -96,20 +96,19 @@ enum TipoAlerta: string
     public function rolesPorDefecto(): array
     {
         return match ($this) {
-            self::TicketProgramado => ['taller'],
+            // El OK de salida lo da operaciones, que hace de taller.
+            self::TicketProgramado => ['operaciones'],
             self::TallerApto => ['abastecimiento'],
             self::TallerNoApto, self::DespachoSinOkTaller, self::TicketSalio => ['operaciones'],
-            self::TicketCerrado, self::FacturasVencidas => ['contador'],
+            self::TicketCerrado, self::FacturasVencidas => ['facturacion'],
             self::DocumentosPorVencer => ['admin'],
-            self::PedidoPorAprobar, self::ValeGastoPorAprobar => ['gerencia'],
-            self::ValeGastoResuelto => ['operaciones', 'taller', 'abastecimiento', 'contador', 'rrhh', 'almacen'],
-            // Operaciones lleva el almacén donde no hay almacenero: sin
-            // ella, nadie se enteraba de que ya se podía comprar o recibir.
-            self::PedidoResuelto => ['operaciones', 'almacen', 'taller'],
-            self::PagoRegistrado => ['operaciones', 'almacen', 'taller'],
+            self::PedidoPorAprobar, self::ValeGastoPorAprobar => ['gerencia', 'asistente_gerencia'],
+            self::ValeGastoResuelto => ['operaciones', 'abastecimiento', 'facturacion', 'rrhh', 'sso', 'centro_control', 'ti'],
+            // Operaciones lleva el almacén: es quien compra y recibe.
+            self::PedidoResuelto, self::PagoRegistrado => ['operaciones'],
             self::RequerimientoPorAprobar => ['operaciones'],
             self::OrdenPorValidar => ['operaciones'],
-            self::OrdenEsperaRepuestos => ['almacen', 'taller'],
+            self::OrdenEsperaRepuestos => ['operaciones'],
             self::OrdenParaElMecanico => ['mecanico'],
         };
     }
