@@ -233,7 +233,9 @@ export default function GastosIndex({
                                             {vale.concepto}
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap">
-                                            {vale.para ?? 'General'}
+                                            {vale.destinos.length === 0
+                                                ? 'General'
+                                                : vale.destinos.join(', ')}
                                         </TableCell>
                                         <TableCell>
                                             {vale.solicitado_por ?? '—'}

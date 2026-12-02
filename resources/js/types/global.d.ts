@@ -15,9 +15,15 @@ declare module '@inertiajs/core' {
             esAmbientePrueba: boolean;
             /** La campanita: alertas sin leer y las últimas. Null sin sesión. */
             campanita: Campanita | null;
-            /** Pendientes de hoy por entrada del menú (taller, abastecimiento, programacion). */
+            /** Pendientes de hoy por entrada del menú (taller, abastecimiento, programacion) y lo que espera a gerencia. */
             pendientesMenu: Partial<
-                Record<'taller' | 'abastecimiento' | 'programacion', number>
+                Record<
+                    | 'taller'
+                    | 'abastecimiento'
+                    | 'programacion'
+                    | 'aprobaciones',
+                    number
+                >
             >;
             auth: Auth;
             sidebarOpen: boolean;

@@ -1,5 +1,6 @@
 import { Head, setLayoutProps, useForm } from '@inertiajs/react';
-import { Check, HandCoins, Paperclip } from 'lucide-react';
+import { Check, Download, HandCoins, Paperclip, Wallet } from 'lucide-react';
+import { useState } from 'react';
 import gastos, {
     anular,
     aprobar,
@@ -8,17 +9,26 @@ import gastos, {
 import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { Dato } from '@/components/almacen/dato';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
+import { PagarValeDialog } from '@/components/gastos/pagar-vale-dialog';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { formatearFechaHora, formatearSoles } from '@/lib/format';
+import {
+    formatearFecha,
+    formatearFechaHora,
+    formatearSoles,
+} from '@/lib/format';
+import type { EnumOption } from '@/types/fleet';
 import { TONO_VALE_GASTO } from '@/types/gastos';
 import type { ValeGastoDetalle } from '@/types/gastos';
 
 type Props = {
     vale: ValeGastoDetalle;
-    puede: { aprobar: boolean; anular: boolean };
+    puede: { aprobar: boolean; pagar: boolean; anular: boolean };
+    medios: EnumOption[];
+    hoy: string;
+    maximoKb: number;
     /** Lo pidió quien lo está viendo: no puede aprobarlo. */
     esPropio: boolean;
 };
@@ -27,7 +37,15 @@ type Props = {
  * Un vale de gasto: quién pide, de qué área, cuánto y para qué, y lo que
  * gerencia decidió.
  */
-export default function GastoShow({ vale, puede, esPropio }: Props) {
+export default function GastoShow({
+    vale,
+    puede,
+    esPropio,
+    medios,
+    hoy,
+    maximoKb,
+}: Props) {
+    const [pagando, setPagando] = useState(false);
     setLayoutProps({
         breadcrumbs: [
             { title: 'Vales de gasto', href: gastos.index().url },
@@ -55,6 +73,14 @@ export default function GastoShow({ vale, puede, esPropio }: Props) {
                             label={vale.estado_label}
                             tone={TONO_VALE_GASTO[vale.estado]}
                         />
+                        {vale.pdf && (
+                            <Button variant="outline" asChild>
+                                <a href={vale.pdf}>
+                                    <Download className="size-4" />
+                                    Hoja del vale
+                                </a>
+                            </Button>
+                        )}
                         {puede.anular && (
                             <AnularDialog
                                 url={anular(vale.id).url}
@@ -119,6 +145,54 @@ export default function GastoShow({ vale, puede, esPropio }: Props) {
                 </section>
             )}
 
+            {puede.pagar && (
+                <section className="flex flex-col gap-3 rounded-xl border border-sky-500/40 bg-sky-500/5 p-5">
+                    <h2 className="text-sm font-semibold">
+                        Aprobado: falta anotar el pago
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                        Cuando se le pague{' '}
+                        <strong className="text-foreground">
+                            {formatearSoles(vale.monto)}
+                        </strong>{' '}
+                        a {vale.beneficiario}, anótalo acá con su voucher: el
+                        vale queda cerrado.
+                    </p>
+                    <div>
+                        <Button onClick={() => setPagando(true)}>
+                            <Wallet className="size-4" />
+                            Anotar el pago
+                        </Button>
+                    </div>
+                </section>
+            )}
+
+            {vale.pago && (
+                <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-4 text-sm">
+                    <strong>Pagado</strong>
+                    {vale.pago.fecha &&
+                        ` el ${formatearFecha(vale.pago.fecha)}`}
+                    {vale.pago.medio && ` por ${vale.pago.medio.toLowerCase()}`}
+                    {vale.pago.numero_operacion &&
+                        `, operación ${vale.pago.numero_operacion}`}
+                    {vale.pago.por && `. Lo anotó ${vale.pago.por}`}.
+                    {vale.pago.voucher && (
+                        <>
+                            {' '}
+                            <a
+                                href={vale.pago.voucher}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                            >
+                                <Paperclip className="size-3.5" />
+                                Ver el voucher
+                            </a>
+                        </>
+                    )}
+                </p>
+            )}
+
             {vale.estado === 'rechazado' && (
                 <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
                     <strong>Rechazado</strong>
@@ -148,7 +222,13 @@ export default function GastoShow({ vale, puede, esPropio }: Props) {
                     </Dato>
                     <Dato titulo="Se le paga a">{vale.beneficiario}</Dato>
                     <Dato titulo="Para">
-                        {vale.para ?? 'Gasto general del área'}
+                        {vale.destinos.length === 0
+                            ? 'Gasto general del área'
+                            : vale.destinos.map((destino) => (
+                                  <span key={destino} className="block">
+                                      {destino}
+                                  </span>
+                              ))}
                     </Dato>
                     <Dato titulo="Área">{vale.area}</Dato>
                     <Dato titulo="Categoría">{vale.categoria}</Dato>
@@ -197,6 +277,17 @@ export default function GastoShow({ vale, puede, esPropio }: Props) {
                     )}
                 </dl>
             </section>
+
+            {puede.pagar && (
+                <PagarValeDialog
+                    open={pagando}
+                    onOpenChange={setPagando}
+                    vale={vale}
+                    medios={medios}
+                    hoy={hoy}
+                    maximoKb={maximoKb}
+                />
+            )}
         </div>
     );
 }

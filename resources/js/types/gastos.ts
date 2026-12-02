@@ -3,12 +3,14 @@ import type { StatusTone } from '@/components/ui/status-badge';
 export type EstadoValeGasto =
     | 'solicitado'
     | 'aprobado'
+    | 'pagado'
     | 'rechazado'
     | 'anulado';
 
 export const TONO_VALE_GASTO: Record<EstadoValeGasto, StatusTone> = {
     solicitado: 'warning',
-    aprobado: 'success',
+    aprobado: 'info',
+    pagado: 'success',
     rechazado: 'danger',
     anulado: 'neutral',
 };
@@ -24,9 +26,8 @@ export type ValeGastoCabecera = {
     concepto: string;
     monto: number;
     beneficiario: string;
-    placa: string | null;
-    /** «Tracto VEP-897», «Conductor Juan Pérez»; null si es general del área. */
-    para: string | null;
+    /** «Tracto VEP-897», «Carreta BCX-988», «Conductor Juan Pérez»; vacío si es general del área. */
+    destinos: string[];
     solicitado_por: string | null;
     solicitado: string | null;
 };
@@ -42,6 +43,17 @@ export type ValeGastoDetalle = ValeGastoCabecera & {
     anulado_at: string | null;
     motivo_anulacion: string | null;
     sustento: { id: number; nombre: string; url: string }[];
+    /** Cómo se pagó; null mientras no se anote el pago. */
+    pago: {
+        fecha: string | null;
+        medio: string | null;
+        numero_operacion: string | null;
+        voucher: string | null;
+        por: string | null;
+        at: string | null;
+    } | null;
+    /** La hoja del vale con su QR; null si todavía no está aprobado. */
+    pdf: string | null;
 };
 
 export type CategoriaGasto = { id: number; nombre: string };

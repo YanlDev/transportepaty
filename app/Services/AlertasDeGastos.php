@@ -17,7 +17,8 @@ class AlertasDeGastos
 
     public function porAprobar(ValeGasto $vale, ?User $autor): void
     {
-        $vale->loadMissing(['categoria', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos', 'solicitante:id,name']);
+        $vale->loadMissing(['categoria', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'solicitante:id,name']);
+        $sustento = $vale->getMedia('sustento');
 
         $this->alertas->avisar(
             TipoAlerta::ValeGastoPorAprobar,
@@ -33,6 +34,27 @@ class AlertasDeGastos
             ])),
             route('gastos.show', $vale),
             $autor,
+            // Por WhatsApp va con su formato y, si hay, la cotización adjunta.
+            whatsapp: implode("\n", array_filter([
+                '🧾 *Vale de gasto por aprobar*',
+                "*{$vale->numero()}* · *{$this->monto($vale)}*",
+                '',
+                "🏢 {$vale->area->label()}".($vale->solicitante === null ? '' : " · pidió {$vale->solicitante->name}"),
+                "🏷️ {$vale->categoria->nombre}",
+                "📝 {$vale->concepto}",
+                "💬 {$vale->motivo}",
+                "💵 Se le paga a: {$vale->beneficiario}",
+                ...array_map(fn (string $destino): string => "🚛 {$destino}", $vale->destinos()),
+                '',
+                match ($sustento->count()) {
+                    0 => null,
+                    1 => '📎 Va adjunto el sustento.',
+                    default => "📎 Va adjunto un sustento; hay {$sustento->count()} en el vale.",
+                },
+                'Aprobar o rechazar:',
+                route('gastos.show', $vale),
+            ], fn (?string $linea): bool => $linea !== null)),
+            adjunto: $sustento->first()?->id,
         );
     }
 
@@ -52,6 +74,29 @@ class AlertasDeGastos
             $aprobado
                 ? "Ya se puede hacer el gasto: {$vale->concepto}."
                 : 'Motivo: '.($vale->motivo_rechazo ?? '—'),
+            route('gastos.show', $vale),
+            $autor,
+            [$vale->solicitado_por],
+        );
+    }
+
+    /**
+     * A quien pidió el vale: ya está pagado.
+     */
+    public function pagado(ValeGasto $vale, ?User $autor): void
+    {
+        if ($vale->solicitado_por === null) {
+            return;
+        }
+
+        $this->alertas->avisar(
+            TipoAlerta::ValeGastoResuelto,
+            "Vale de gasto {$vale->numero()} pagado: {$this->monto($vale)}",
+            implode(' · ', array_filter([
+                $vale->medio_pago?->label(),
+                $vale->numero_operacion === null ? null : "operación {$vale->numero_operacion}",
+                $vale->concepto,
+            ])),
             route('gastos.show', $vale),
             $autor,
             [$vale->solicitado_por],

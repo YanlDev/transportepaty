@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Enums\AreaGasto;
 use App\Enums\EstadoValeCompra;
+use App\Enums\MedioPago;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
+use App\Http\Requests\PagarValeGastoRequest;
 use App\Http\Requests\ValeGastoRequest;
 use App\Models\CategoriaGasto;
 use App\Models\Conductor;
@@ -14,8 +16,11 @@ use App\Models\Vehiculo;
 use App\Policies\ValeGastoPolicy;
 use App\Services\AlertasDeGastos;
 use App\Services\FileUploadService;
+use App\Services\PdfDelValeDeGasto;
+use App\Services\RelojOperativo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -51,7 +56,7 @@ class ValeGastoController extends Controller
         $propios = fn ($query) => $query->when(! $veTodos, fn ($query) => $query->where('solicitado_por', $usuario->id));
 
         $vales = ValeGasto::query()
-            ->with(['categoria:id,nombre', 'solicitante:id,name', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos'])
+            ->with(['categoria:id,nombre', 'solicitante:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos'])
             ->tap($propios)
             ->when($estado !== null, fn ($query) => $query->vigentes()->where('estado', $estado))
             ->when($area !== null, fn ($query) => $query->where('area', $area))
@@ -86,6 +91,7 @@ class ValeGastoController extends Controller
                 ->map(fn (Conductor $conductor): array => ['id' => $conductor->id, 'nombre' => $conductor->nombre_completo])->all(),
             'areaDelUsuario' => AreaGasto::deUsuario($usuario)->value,
             'porAprobar' => ValeGasto::query()->vigentes()->tap($propios)->where('estado', EstadoValeCompra::Solicitado)->count(),
+            'porPagar' => ValeGasto::query()->porPagar()->tap($propios)->count(),
             'veTodos' => $veTodos,
             'puedeSolicitar' => $usuario->can('create', ValeGasto::class),
             'maximoKb' => (int) config('uploads.imagenes.max_kb'),
@@ -109,10 +115,11 @@ class ValeGastoController extends Controller
                 'motivo' => $datos['motivo'],
                 'monto' => $datos['monto'],
                 'beneficiario' => $datos['beneficiario'],
-                'vehiculo_id' => $datos['vehiculo_id'] ?? null,
-                'conductor_id' => $datos['conductor_id'] ?? null,
                 'solicitado_por' => $usuario->id,
             ]);
+
+            $vale->vehiculos()->sync($datos['vehiculos'] ?? []);
+            $vale->conductores()->sync($datos['conductores'] ?? []);
 
             foreach ($request->file('sustento', []) as $indice => $archivo) {
                 $this->subidas->guardar($vale, $archivo, 'sustento', "sustento.{$indice}");
@@ -131,7 +138,7 @@ class ValeGastoController extends Controller
     {
         $this->authorize('view', $vale);
 
-        $vale->load(['categoria:id,nombre', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'vehiculo:id,placa,tipo', 'conductor:id,nombres,apellidos', 'media']);
+        $vale->load(['categoria:id,nombre', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'pagadoPor:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'media']);
 
         $usuario = $request->user();
 
@@ -152,11 +159,26 @@ class ValeGastoController extends Controller
                     'nombre' => $archivo->name,
                     'url' => route('gastos.archivo', [$vale, $archivo]),
                 ])->values()->all(),
+                // Cómo se pagó; null mientras no se anote el pago.
+                'pago' => $vale->estaPagado() ? [
+                    'fecha' => $vale->fecha_pago?->toDateString(),
+                    'medio' => $vale->medio_pago?->label(),
+                    'numero_operacion' => $vale->numero_operacion,
+                    'voucher' => ($voucher = $vale->getFirstMedia('voucher')) ? route('gastos.archivo', [$vale, $voucher]) : null,
+                    'por' => $vale->pagadoPor?->name,
+                    'at' => $vale->pagado_at?->toIso8601String(),
+                ] : null,
+                // La hoja con el QR: desde que está aprobado.
+                'pdf' => $vale->estado === EstadoValeCompra::Aprobado && ! $vale->estaAnulado() ? route('gastos.pdf', $vale) : null,
             ],
             'puede' => [
                 'aprobar' => $usuario?->can('aprobar', $vale) ?? false,
+                'pagar' => $usuario?->can('pagar', $vale) ?? false,
                 'anular' => $usuario?->can('anular', $vale) ?? false,
             ],
+            'medios' => MedioPago::options(),
+            'hoy' => RelojOperativo::hoy(),
+            'maximoKb' => (int) config('uploads.imagenes.max_kb'),
             'esPropio' => $usuario !== null && $vale->solicitado_por === $usuario->id,
         ]);
     }
@@ -199,6 +221,45 @@ class ValeGastoController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} rechazado."]);
     }
 
+    /**
+     * El vale aprobado se cierra al anotar su pago: cuándo, por qué medio y,
+     * si pasó por el banco, con qué operación y su voucher.
+     */
+    public function pagar(PagarValeGastoRequest $request, ValeGasto $vale): RedirectResponse
+    {
+        $this->authorize('pagar', $vale);
+
+        DB::transaction(function () use ($request, $vale): void {
+            $vale->update([
+                'fecha_pago' => $request->date('fecha'),
+                'medio_pago' => $request->validated('medio'),
+                'numero_operacion' => $request->validated('numero_operacion'),
+                'pagado_at' => now(),
+                'pagado_por' => $request->user()?->id,
+            ]);
+
+            if ($request->hasFile('voucher')) {
+                $this->subidas->guardar($vale, $request->file('voucher'), 'voucher', 'voucher');
+            }
+        });
+
+        $this->alertas->pagado($vale, $request->user());
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} pagado: el vale quedó cerrado."]);
+    }
+
+    /**
+     * La hoja del vale con su QR: desde que está aprobado.
+     */
+    public function pdf(ValeGasto $vale, PdfDelValeDeGasto $pdf): HttpResponse
+    {
+        $this->authorize('view', $vale);
+
+        abort_unless($vale->estado === EstadoValeCompra::Aprobado && ! $vale->estaAnulado(), 404);
+
+        return $pdf->documento($vale)->download($pdf->nombre($vale));
+    }
+
     public function anular(AnularDocumentoRequest $request, ValeGasto $vale): RedirectResponse
     {
         $this->authorize('anular', $vale);
@@ -233,16 +294,20 @@ class ValeGastoController extends Controller
         return [
             'id' => $vale->id,
             'numero' => $vale->numero(),
-            'estado' => $vale->estaAnulado() ? 'anulado' : $vale->estado->value,
+            'estado' => match (true) {
+                $vale->estaAnulado() => 'anulado',
+                $vale->estaPagado() => 'pagado',
+                default => $vale->estado->value,
+            },
             'estado_label' => $vale->situacion(),
             'area' => $vale->area->label(),
             'categoria' => $vale->categoria->nombre,
             'concepto' => $vale->concepto,
             'monto' => (float) $vale->monto,
             'beneficiario' => $vale->beneficiario,
-            'placa' => $vale->vehiculo?->placa,
-            // «Tracto VEP-897», «Conductor Juan Pérez»; null si es general.
-            'para' => $vale->para(),
+            // «Tracto VEP-897», «Carreta BCX-988», «Conductor Juan Pérez»;
+            // vacío si es un gasto general del área.
+            'destinos' => $vale->destinos(),
             'solicitado_por' => $vale->solicitante?->name,
             'solicitado' => $vale->created_at?->toIso8601String(),
         ];

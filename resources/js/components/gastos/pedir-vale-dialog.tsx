@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { store } from '@/actions/App/Http/Controllers/ValeGastoController';
 import { CampoArchivo } from '@/components/campo-archivo';
+import { SelectorMultiple } from '@/components/selector-multiple';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -14,7 +15,6 @@ import {
 } from '@/components/ui/dialogo-responsivo';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Segmentado } from '@/components/ui/segmentado';
 import {
     Select,
     SelectContent,
@@ -28,16 +28,6 @@ import { formatearPlaca } from '@/lib/format';
 import type { EnumOption } from '@/types/fleet';
 import type { CategoriaGasto } from '@/types/gastos';
 
-/** Para qué es el gasto: de eso sale si se elige una unidad o un conductor. */
-type Destino = 'general' | 'tracto' | 'carreta' | 'conductor';
-
-const DESTINOS = [
-    { valor: 'general', etiqueta: 'General del área' },
-    { valor: 'tracto', etiqueta: 'Tracto' },
-    { valor: 'carreta', etiqueta: 'Carreta' },
-    { valor: 'conductor', etiqueta: 'Conductor' },
-] as const;
-
 type FormData = {
     area: string;
     categoria_gasto_id: string;
@@ -45,8 +35,8 @@ type FormData = {
     motivo: string;
     monto: string;
     beneficiario: string;
-    vehiculo_id: string;
-    conductor_id: string;
+    vehiculos: number[];
+    conductores: number[];
     sustento: File[];
 };
 
@@ -73,63 +63,37 @@ export function PedirValeDialog({
     conductores: { id: number; nombre: string }[];
     maximoKb: number;
 }) {
-    const {
-        data,
-        setData,
-        setError,
-        transform,
-        post,
-        processing,
-        progress,
-        errors,
-    } = useForm<FormData>({
-        area: areaDelUsuario,
-        categoria_gasto_id: '',
-        concepto: '',
-        motivo: '',
-        monto: '',
-        beneficiario: '',
-        vehiculo_id: '',
-        conductor_id: '',
-        sustento: [],
-    });
+    const { data, setData, post, processing, progress, errors } =
+        useForm<FormData>({
+            area: areaDelUsuario,
+            categoria_gasto_id: '',
+            concepto: '',
+            motivo: '',
+            monto: '',
+            beneficiario: '',
+            vehiculos: [],
+            conductores: [],
+            sustento: [],
+        });
     const [preparando, setPreparando] = useState(false);
-    const [destino, setDestino] = useState<Destino>('general');
-    const unidades = vehiculos.filter((vehiculo) => vehiculo.tipo === destino);
     const errores = errors as Record<string, string | undefined>;
-
-    transform((datos) => ({
-        ...datos,
-        vehiculo_id: datos.vehiculo_id === '' ? null : datos.vehiculo_id,
-        conductor_id: datos.conductor_id === '' ? null : datos.conductor_id,
-    }));
-
-    // Al cambiar de destino se limpia lo elegido antes: un gasto es de una
-    // unidad o de un conductor, no de los dos.
-    const elegirDestino = (valor: Destino) => {
-        setDestino(valor);
-        setData((actual) => ({ ...actual, vehiculo_id: '', conductor_id: '' }));
-    };
+    const tractos = vehiculos.filter((vehiculo) => vehiculo.tipo === 'tracto');
+    const carretas = vehiculos.filter(
+        (vehiculo) => vehiculo.tipo === 'carreta',
+    );
+    const delTipo = (lista: typeof vehiculos) =>
+        data.vehiculos.filter((id) => lista.some((uno) => uno.id === id));
+    // Cambiar los tractos no toca las carretas elegidas, y al revés.
+    const elegirDelTipo = (lista: typeof vehiculos, elegidos: number[]) =>
+        setData('vehiculos', [
+            ...data.vehiculos.filter(
+                (id) => !lista.some((uno) => uno.id === id),
+            ),
+            ...elegidos,
+        ]);
 
     const enviar = (evento: React.FormEvent) => {
         evento.preventDefault();
-
-        // Si dijo que es de una unidad o de un conductor, tiene que decir cuál.
-        if (
-            (destino === 'tracto' || destino === 'carreta') &&
-            data.vehiculo_id === ''
-        ) {
-            setError('vehiculo_id', 'Elige la placa.');
-
-            return;
-        }
-
-        if (destino === 'conductor' && data.conductor_id === '') {
-            setError('conductor_id', 'Elige al conductor.');
-
-            return;
-        }
-
         post(store().url, { preserveScroll: true });
     };
 
@@ -270,80 +234,73 @@ export function PedirValeDialog({
                         </Field>
                     </div>
 
-                    <div className="grid gap-1.5">
-                        <span className="text-sm font-medium">
+                    <fieldset className="grid gap-3 rounded-lg border p-3">
+                        <legend className="px-1 text-sm font-medium">
                             ¿Para qué es el gasto?
-                        </span>
-                        <Segmentado
-                            aria-label="Para qué es el gasto"
-                            variante="suave"
-                            valor={destino}
-                            onCambiar={elegirDestino}
-                            opciones={DESTINOS}
-                        />
-                    </div>
-
-                    {(destino === 'tracto' || destino === 'carreta') && (
+                        </legend>
+                        <p className="-mt-1 text-xs text-muted-foreground">
+                            Marca las unidades y los conductores que
+                            correspondan, uno o varios. Si es un gasto general
+                            del área, déjalo vacío.
+                        </p>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Tractos" error={errores['vehiculos']}>
+                                {(id) => (
+                                    <SelectorMultiple
+                                        id={id}
+                                        etiqueta="Ninguno"
+                                        valores={delTipo(tractos)}
+                                        onCambio={(elegidos) =>
+                                            elegirDelTipo(tractos, elegidos)
+                                        }
+                                        opciones={tractos.map((vehiculo) => ({
+                                            valor: vehiculo.id,
+                                            etiqueta: formatearPlaca(
+                                                vehiculo.placa,
+                                            ),
+                                        }))}
+                                    />
+                                )}
+                            </Field>
+                            <Field label="Carretas">
+                                {(id) => (
+                                    <SelectorMultiple
+                                        id={id}
+                                        etiqueta="Ninguna"
+                                        valores={delTipo(carretas)}
+                                        onCambio={(elegidos) =>
+                                            elegirDelTipo(carretas, elegidos)
+                                        }
+                                        opciones={carretas.map((vehiculo) => ({
+                                            valor: vehiculo.id,
+                                            etiqueta: formatearPlaca(
+                                                vehiculo.placa,
+                                            ),
+                                        }))}
+                                    />
+                                )}
+                            </Field>
+                        </div>
                         <Field
-                            label={destino === 'tracto' ? 'Tracto' : 'Carreta'}
-                            error={errors.vehiculo_id}
-                            required
+                            label="Conductores"
+                            error={errores['conductores']}
                         >
                             {(id) => (
-                                <Select
-                                    value={data.vehiculo_id}
-                                    onValueChange={(valor) =>
-                                        setData('vehiculo_id', valor)
+                                <SelectorMultiple
+                                    id={id}
+                                    etiqueta="Ninguno"
+                                    valores={data.conductores}
+                                    onCambio={(elegidos) =>
+                                        setData('conductores', elegidos)
                                     }
-                                >
-                                    <SelectTrigger id={id} className="w-full">
-                                        <SelectValue placeholder="Elige la placa" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {unidades.map((vehiculo) => (
-                                            <SelectItem
-                                                key={vehiculo.id}
-                                                value={String(vehiculo.id)}
-                                            >
-                                                {formatearPlaca(vehiculo.placa)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                    opciones={conductores.map((conductor) => ({
+                                        valor: conductor.id,
+                                        etiqueta: conductor.nombre,
+                                    }))}
+                                />
                             )}
                         </Field>
-                    )}
-
-                    {destino === 'conductor' && (
-                        <Field
-                            label="Conductor"
-                            error={errors.conductor_id}
-                            required
-                        >
-                            {(id) => (
-                                <Select
-                                    value={data.conductor_id}
-                                    onValueChange={(valor) =>
-                                        setData('conductor_id', valor)
-                                    }
-                                >
-                                    <SelectTrigger id={id} className="w-full">
-                                        <SelectValue placeholder="Elige al conductor" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {conductores.map((conductor) => (
-                                            <SelectItem
-                                                key={conductor.id}
-                                                value={String(conductor.id)}
-                                            >
-                                                {conductor.nombre}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
-                        </Field>
-                    )}
+                    </fieldset>
 
                     <div className="grid gap-1.5">
                         <span className="text-sm font-medium">

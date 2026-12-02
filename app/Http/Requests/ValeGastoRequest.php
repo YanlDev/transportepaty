@@ -31,9 +31,12 @@ class ValeGastoRequest extends FormRequest
             'motivo' => ['required', 'string', 'min:5', 'max:1000'],
             'monto' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'beneficiario' => ['required', 'string', 'min:3', 'max:255'],
-            'vehiculo_id' => ['nullable', 'integer', Rule::exists('vehiculos', 'id')],
-            // De una unidad o de un conductor, no de los dos.
-            'conductor_id' => ['nullable', 'integer', 'prohibits:vehiculo_id', Rule::exists('conductores', 'id')],
+            // Para qué es: las unidades (tractos y carretas) y los conductores
+            // que hagan falta, o nada si es un gasto general del área.
+            'vehiculos' => ['nullable', 'array', 'max:30'],
+            'vehiculos.*' => ['integer', 'distinct', Rule::exists('vehiculos', 'id')],
+            'conductores' => ['nullable', 'array', 'max:30'],
+            'conductores.*' => ['integer', 'distinct', Rule::exists('conductores', 'id')],
             'sustento' => ['nullable', 'array', 'max:3'],
             'sustento.*' => ReglasDeArchivo::imagenOPdf(),
         ];

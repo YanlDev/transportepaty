@@ -6,12 +6,14 @@ use App\Enums\TipoAlerta;
 use App\Enums\TipoVehiculo;
 use App\Models\CategoriaGasto;
 use App\Models\Conductor;
+use App\Models\EnvioWhatsapp;
 use App\Models\User;
 use App\Models\ValeGasto;
 use App\Models\Vehiculo;
 use App\Notifications\Alerta;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -74,12 +76,12 @@ it('keeps the unit, a corrected area and the supporting files', function (): voi
 
     $vale = valePedidoPor($this->operaciones, [
         'area' => AreaGasto::Ti->value,
-        'vehiculo_id' => $unidad->id,
+        'vehiculos' => [$unidad->id],
         'sustento' => [UploadedFile::fake()->image('cotizacion.jpg', 600, 800)],
     ]);
 
     expect($vale->area)->toBe(AreaGasto::Ti)
-        ->and($vale->vehiculo_id)->toBe($unidad->id)
+        ->and($vale->vehiculos->modelKeys())->toBe([$unidad->id])
         ->and($vale->getMedia('sustento'))->toHaveCount(1);
 
     $archivo = $vale->getFirstMedia('sustento');
@@ -108,33 +110,139 @@ it('does not offer an inactive category', function (): void {
         ->assertSessionHasErrors('categoria_gasto_id');
 });
 
-it('says what the expense is for: a truck, a trailer or a driver, never two at once', function (): void {
+it('says what the expense is for: several trucks, trailers and drivers at once, or none', function (): void {
     $tracto = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto, 'placa' => 'VEP-897']);
+    $otroTracto = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto, 'placa' => 'VEP-771']);
     $carreta = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Carreta, 'placa' => 'BCX-988']);
     $conductor = Conductor::factory()->create(['nombres' => 'Juan', 'apellidos' => 'Pérez Quispe']);
 
-    expect(valePedidoPor($this->operaciones, ['vehiculo_id' => $tracto->id])->para())->toBe('Tracto VEP-897')
-        ->and(valePedidoPor($this->operaciones, ['vehiculo_id' => $carreta->id])->para())->toBe('Carreta BCX-988')
-        ->and(valePedidoPor($this->operaciones, ['conductor_id' => $conductor->id])->para())->toBe('Conductor Juan Pérez Quispe')
+    // Dos tractos, una carreta y un conductor en el mismo vale.
+    $vale = valePedidoPor($this->operaciones, [
+        'vehiculos' => [$tracto->id, $otroTracto->id, $carreta->id],
+        'conductores' => [$conductor->id],
+    ]);
+
+    expect($vale->destinos())->toBe(['Tracto VEP-771', 'Tracto VEP-897', 'Carreta BCX-988', 'Conductor Juan Pérez Quispe'])
+        ->and($vale->para())->toBe('Tracto VEP-771, Tracto VEP-897, Carreta BCX-988, Conductor Juan Pérez Quispe')
+        // Sin marcar nada es un gasto general del área.
+        ->and(valePedidoPor($this->operaciones)->destinos())->toBe([])
         ->and(valePedidoPor($this->operaciones)->para())->toBeNull();
 
-    actingAs($this->operaciones)
-        ->post(route('gastos.store'), [
-            'categoria_gasto_id' => CategoriaGasto::query()->where('nombre', 'Peajes')->value('id'),
-            'concepto' => 'Peajes', 'motivo' => 'De la unidad y del conductor a la vez', 'monto' => 10, 'beneficiario' => 'Peaje',
-            'vehiculo_id' => $tracto->id, 'conductor_id' => $conductor->id,
-        ])
-        ->assertSessionHasErrors('conductor_id');
-
-    $delConductor = ValeGasto::query()->whereNotNull('conductor_id')->sole();
-
-    actingAs($this->gerencia)->get(route('gastos.show', $delConductor))
-        ->assertInertia(fn (Assert $page) => $page->where('vale.para', 'Conductor Juan Pérez Quispe'));
+    actingAs($this->gerencia)->get(route('gastos.show', $vale))
+        ->assertInertia(fn (Assert $page) => $page->where('vale.destinos', ['Tracto VEP-771', 'Tracto VEP-897', 'Carreta BCX-988', 'Conductor Juan Pérez Quispe']));
 
     actingAs($this->operaciones)->get(route('gastos.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('vehiculos', fn ($vehiculos): bool => collect($vehiculos)->pluck('tipo', 'placa')->all() === ['BCX-988' => 'carreta', 'VEP-897' => 'tracto'])
+            ->where('vehiculos', fn ($vehiculos): bool => collect($vehiculos)->pluck('tipo', 'placa')->all() === ['BCX-988' => 'carreta', 'VEP-771' => 'tracto', 'VEP-897' => 'tracto'])
             ->where('conductores.0.nombre', 'Juan Pérez Quispe'));
+
+    // Una placa que no existe no entra.
+    actingAs($this->operaciones)
+        ->post(route('gastos.store'), [
+            'categoria_gasto_id' => CategoriaGasto::query()->where('nombre', 'Peajes')->value('id'),
+            'concepto' => 'Peajes', 'motivo' => 'De una unidad que no existe', 'monto' => 10, 'beneficiario' => 'Peaje',
+            'vehiculos' => [999999],
+        ])
+        ->assertSessionHasErrors('vehiculos.0');
+});
+
+it('closes an approved vale when gerencia records its payment with the voucher', function (): void {
+    $vale = valePedidoPor($this->operaciones);
+    $pago = fn (array $extra = []): array => [
+        'fecha' => now()->toDateString(), 'medio' => 'transferencia', 'numero_operacion' => '00458712',
+        'voucher' => UploadedFile::fake()->image('voucher.jpg', 600, 800), ...$extra,
+    ];
+
+    // Sin aprobar no hay nada que pagar.
+    actingAs($this->gerencia)->post(route('gastos.pagar', $vale), $pago())->assertForbidden();
+
+    actingAs($this->gerencia)->post(route('gastos.aprobar', $vale))->assertSessionHasNoErrors();
+
+    actingAs($this->gerencia)->get(route('gastos.show', $vale))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('puede.pagar', true)
+            ->where('vale.estado', 'aprobado')
+            ->where('vale.estado_label', 'Aprobado · por pagar')
+            ->where('vale.pago', null));
+
+    // Quien pidió no paga; por banco hace falta la operación y el voucher.
+    actingAs($this->operaciones)->post(route('gastos.pagar', $vale), $pago())->assertForbidden();
+    actingAs($this->gerencia)->post(route('gastos.pagar', $vale), $pago(['numero_operacion' => null, 'voucher' => null]))
+        ->assertSessionHasErrors(['numero_operacion', 'voucher']);
+
+    actingAs($this->gerencia)->post(route('gastos.pagar', $vale), $pago())->assertSessionHasNoErrors();
+
+    $vale->refresh();
+
+    expect($vale->estaPagado())->toBeTrue()
+        ->and($vale->pagado_por)->toBe($this->gerencia->id)
+        ->and($vale->numero_operacion)->toBe('00458712')
+        ->and($vale->getMedia('voucher'))->toHaveCount(1)
+        ->and($vale->situacion())->toBe('Pagado');
+
+    actingAs($this->operaciones)->get(route('gastos.show', $vale))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('vale.estado', 'pagado')
+            ->where('vale.pago.medio', 'Transferencia')
+            ->where('vale.pago.numero_operacion', '00458712')
+            ->where('vale.pago.por', $this->gerencia->name)
+            ->whereNot('vale.pago.voucher', null)
+            ->where('puede.pagar', false));
+
+    // Ya pagado no se paga otra vez.
+    actingAs($this->gerencia)->post(route('gastos.pagar', $vale), $pago())->assertForbidden();
+});
+
+it('records a cash payment without operation or voucher', function (): void {
+    $vale = valePedidoPor($this->operaciones);
+    actingAs($this->gerencia)->post(route('gastos.aprobar', $vale));
+
+    actingAs($this->gerencia)
+        ->post(route('gastos.pagar', $vale), ['fecha' => now()->toDateString(), 'medio' => 'efectivo'])
+        ->assertSessionHasNoErrors();
+
+    expect($vale->refresh()->estaPagado())->toBeTrue()
+        ->and($vale->numero_operacion)->toBeNull();
+});
+
+it('prints the sheet of the vale with its QR once it is approved', function (): void {
+    $vale = valePedidoPor($this->operaciones, ['vehiculos' => [Vehiculo::factory()->create()->id]]);
+
+    actingAs($this->operaciones)->get(route('gastos.pdf', $vale))->assertNotFound();
+
+    actingAs($this->gerencia)->post(route('gastos.aprobar', $vale));
+
+    actingAs($this->operaciones)->get(route('gastos.pdf', $vale))
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'application/pdf');
+
+    // Solo lo abre quien puede ver el vale.
+    actingAs($this->rrhh)->get(route('gastos.pdf', $vale))->assertForbidden();
+});
+
+it('sends the vale to gerencia and to the management assistant by WhatsApp, with its support attached', function (): void {
+    Queue::fake();
+    config(['transpaty.whatsapp.url' => 'http://whatsapp.test', 'transpaty.whatsapp.token' => 'token-de-prueba']);
+    $this->gerencia->update(['celular' => '987654321']);
+    $asistente = actorConRol('asistente_gerencia');
+    $asistente->update(['celular' => '987654322']);
+    $tracto = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Tracto, 'placa' => 'VEP-897']);
+
+    // Viene prendido de fábrica para los dos roles: nadie tuvo que configurarlo.
+    $vale = valePedidoPor($this->operaciones, [
+        'vehiculos' => [$tracto->id],
+        'sustento' => [UploadedFile::fake()->image('cotizacion.jpg', 600, 800)],
+    ]);
+
+    $envios = EnvioWhatsapp::query()->orderBy('numero')->get();
+
+    expect($envios->pluck('numero')->all())->toBe(['51987654321', '51987654322'])
+        ->and($envios[0]->adjunto_media_id)->toBe($vale->getFirstMedia('sustento')->id)
+        ->and($envios[0]->texto)->toStartWith("🧾 *Vale de gasto por aprobar*\n*{$vale->numero()}* · *S/ 85.00*")
+        ->and($envios[0]->texto)->toContain("pidió {$this->operaciones->name}")
+        ->and($envios[0]->texto)->toContain('🚛 Tracto VEP-897')
+        ->and($envios[0]->texto)->toContain('📎 Va adjunto el sustento.')
+        ->and($envios[0]->texto)->toEndWith("Aprobar o rechazar:\n".route('gastos.show', $vale));
 });
 
 it('shows each requester only their own vales, and everything to gerencia', function (): void {

@@ -40,6 +40,18 @@ class ValeGastoPolicy
     }
 
     /**
+     * Anotar el pago de un vale aprobado: lo hace quien aprueba (gerencia),
+     * que es quien gasta. Una sola vez.
+     */
+    public function pagar(User $user, ValeGasto $vale): bool
+    {
+        return ! $vale->estaAnulado()
+            && $vale->estado === EstadoValeCompra::Aprobado
+            && ! $vale->estaPagado()
+            && $user->checkPermissionTo(Permiso::GastosAprobar);
+    }
+
+    /**
      * Quien pidió puede retirar su vale mientras nadie lo resolvió; ya
      * aprobado, solo lo anula quien tiene el permiso.
      */

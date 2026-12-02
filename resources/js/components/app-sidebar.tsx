@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import abastecimiento from '@/actions/App/Http/Controllers/AbastecimientoController';
 import almacen from '@/actions/App/Http/Controllers/Almacen/AlmacenController';
+import aprobaciones from '@/actions/App/Http/Controllers/AprobacionesController';
 import asistencia from '@/actions/App/Http/Controllers/AsistenciaController';
 import clientes from '@/actions/App/Http/Controllers/ClienteController';
 import conductores from '@/actions/App/Http/Controllers/ConductorController';
@@ -176,6 +177,13 @@ const resumenCobranzaNavItem: NavItem = {
     icon: ChartNoAxesColumn,
 };
 
+/** La bandeja de gerencia: compras y vales de gasto por aprobar o pagar. */
+const aprobacionesNavItem: NavItem = {
+    title: 'Por aprobar',
+    href: aprobaciones.index(),
+    icon: ClipboardCheck,
+};
+
 /** Lo que cada área pide para gastar fuera del almacén. */
 const valesGastoNavItem: NavItem = {
     title: 'Vales de gasto',
@@ -284,6 +292,18 @@ export function AppSidebar() {
     // Los vales de gasto los pide cualquier área: quien no cobra ve solo
     // esa entrada.
     const finanzas = [
+        // Lo que espera a gerencia va primero, con su número.
+        ...(puede('compras.aprobar') ||
+        puede('compras.aprobar_emergencia') ||
+        puede('gastos.aprobar') ||
+        puede('compras.pagar')
+            ? [
+                  {
+                      ...aprobacionesNavItem,
+                      badge: pendientesMenu.aprobaciones,
+                  },
+              ]
+            : []),
         ...(puede('cobranza.ver')
             ? [resumenCobranzaNavItem, contabilidadNavItem]
             : []),

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\AlertaController;
+use App\Services\BandejaDeGerencia;
 use App\Services\PendientesDelInicio;
 use Closure;
 use Illuminate\Http\Request;
@@ -80,7 +81,12 @@ class HandleInertiaRequests extends Middleware
             // en `/alertas`, que se llama igual y la dejaría sin datos.
             'campanita' => fn (): ?array => $user ? AlertaController::campanita($request) : null,
             'pendientesMenu' => fn (): array => $user
-                ? Cache::remember("pendientes-menu:{$user->id}", 60, fn (): array => app(PendientesDelInicio::class)->porEntradaDelMenu($user))
+                ? Cache::remember("pendientes-menu:{$user->id}", 60, fn (): array => [
+                    ...app(PendientesDelInicio::class)->porEntradaDelMenu($user),
+                    // Lo que espera a gerencia: compras y vales de gasto. Solo
+                    // para quien aprueba o paga.
+                    ...(app(BandejaDeGerencia::class)->laUsa($user) ? ['aprobaciones' => app(BandejaDeGerencia::class)->cuenta($user)] : []),
+                ])
                 : [],
         ];
     }

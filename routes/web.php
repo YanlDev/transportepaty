@@ -12,6 +12,7 @@ use App\Http\Controllers\Almacen\PagoCompraController;
 use App\Http\Controllers\Almacen\ProveedorController;
 use App\Http\Controllers\Almacen\SalidaAlmacenController;
 use App\Http\Controllers\Almacen\ValeCompraController;
+use App\Http\Controllers\AprobacionesController;
 use App\Http\Controllers\AreaAvisoController;
 use App\Http\Controllers\AsistenciaController;
 use App\Http\Controllers\BuscadorGlobalController;
@@ -425,6 +426,9 @@ Route::middleware('auth')->group(function () {
 
     // Vales de gasto: cualquier área pide, gerencia aprueba. No pasan por
     // el almacén. Las rutas fijas (`categorias`) van antes que las de un vale.
+    // La bandeja de gerencia: compras y vales de gasto por aprobar o pagar.
+    Route::get('aprobaciones', [AprobacionesController::class, 'index'])->name('aprobaciones.index');
+
     Route::prefix('gastos')->name('gastos.')->group(function () {
         Route::get('/', [ValeGastoController::class, 'index'])->name('index');
         Route::post('/', [ValeGastoController::class, 'store'])->name('store');
@@ -434,6 +438,8 @@ Route::middleware('auth')->group(function () {
         Route::post('{vale}/aprobar', [ValeGastoController::class, 'aprobar'])->name('aprobar');
         Route::post('{vale}/rechazar', [ValeGastoController::class, 'rechazar'])->name('rechazar');
         Route::post('{vale}/anular', [ValeGastoController::class, 'anular'])->name('anular');
+        Route::post('{vale}/pagar', [ValeGastoController::class, 'pagar'])->name('pagar');
+        Route::get('{vale}/pdf', [ValeGastoController::class, 'pdf'])->name('pdf');
         Route::get('{vale}/archivos/{archivo}', [ValeGastoController::class, 'archivo'])->name('archivo');
     });
 

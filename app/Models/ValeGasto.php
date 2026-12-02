@@ -4,13 +4,17 @@ namespace App\Models;
 
 use App\Enums\AreaGasto;
 use App\Enums\EstadoValeCompra;
+use App\Enums\MedioPago;
 use App\Models\Concerns\RegistraHistorial;
 use App\Models\Concerns\SeAnula;
 use Database\Factories\ValeGastoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
@@ -31,8 +35,6 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string $motivo Para qué.
  * @property string $monto En soles.
  * @property string $beneficiario A quién se le paga.
- * @property int|null $vehiculo_id La unidad (tracto o carreta) del gasto; null si no es de una unidad.
- * @property int|null $conductor_id El conductor del gasto; null si no es de un conductor.
  * @property int|null $solicitado_por
  * @property int|null $aprobado_por
  * @property Carbon|null $aprobado_at
@@ -44,16 +46,17 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string|null $motivo_anulacion
  * @property Carbon|null $created_at
  * @property-read CategoriaGasto $categoria
- * @property-read Vehiculo|null $vehiculo
- * @property-read Conductor|null $conductor
+ * @property-read Collection<int, Vehiculo> $vehiculos Las unidades del gasto; vacío si no es de una unidad.
+ * @property-read Collection<int, Conductor> $conductores Los conductores del gasto.
  * @property-read User|null $solicitante
  * @property-read User|null $aprobador
  * @property-read User|null $rechazadoPor
  */
 #[Fillable([
-    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario', 'vehiculo_id', 'conductor_id',
+    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario',
     'solicitado_por', 'aprobado_por', 'aprobado_at', 'rechazado_por', 'rechazado_at', 'motivo_rechazo',
     'anulado_at', 'anulado_por', 'motivo_anulacion',
+    'fecha_pago', 'medio_pago', 'numero_operacion', 'pagado_at', 'pagado_por',
 ])]
 class ValeGasto extends Model implements HasMedia
 {
@@ -74,7 +77,38 @@ class ValeGasto extends Model implements HasMedia
      */
     public function situacion(): string
     {
-        return $this->estaAnulado() ? 'Anulado' : $this->estado->label();
+        return match (true) {
+            $this->estaAnulado() => 'Anulado',
+            $this->estaPagado() => 'Pagado',
+            $this->estado === EstadoValeCompra::Aprobado => 'Aprobado · por pagar',
+            default => $this->estado->label(),
+        };
+    }
+
+    /**
+     * Si ya se anotó su pago: con eso el vale queda cerrado.
+     */
+    public function estaPagado(): bool
+    {
+        return $this->pagado_at !== null;
+    }
+
+    /**
+     * Los aprobados que todavía no se pagaron.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopePorPagar(Builder $query): void
+    {
+        $query->vigentes()->where('estado', EstadoValeCompra::Aprobado)->whereNull('pagado_at');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function pagadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pagado_por');
     }
 
     /**
@@ -86,32 +120,45 @@ class ValeGasto extends Model implements HasMedia
     }
 
     /**
-     * @return BelongsTo<Vehiculo, $this>
+     * Las unidades del gasto: tractos y carretas, las que hagan falta.
+     *
+     * @return BelongsToMany<Vehiculo, $this>
      */
-    public function vehiculo(): BelongsTo
+    public function vehiculos(): BelongsToMany
     {
-        return $this->belongsTo(Vehiculo::class)->withTrashed();
+        return $this->belongsToMany(Vehiculo::class, 'vale_gasto_vehiculo')->withTrashed()->orderBy('tipo', 'desc')->orderBy('placa');
     }
 
     /**
-     * @return BelongsTo<Conductor, $this>
+     * Los conductores del gasto.
+     *
+     * @return BelongsToMany<Conductor, $this>
      */
-    public function conductor(): BelongsTo
+    public function conductores(): BelongsToMany
     {
-        return $this->belongsTo(Conductor::class);
+        return $this->belongsToMany(Conductor::class, 'conductor_vale_gasto')->orderBy('apellidos')->orderBy('nombres');
     }
 
     /**
-     * Para qué es el gasto, en una línea: «Tracto VEP-897», «Carreta
-     * BCX-988», «Conductor Juan Pérez», o null si es general del área.
+     * Para qué es el gasto, cada cosa en su renglón: «Tracto VEP-897»,
+     * «Carreta BCX-988», «Conductor Juan Pérez». Vacío si es general del área.
+     *
+     * @return list<string>
+     */
+    public function destinos(): array
+    {
+        return [
+            ...$this->vehiculos->map(fn (Vehiculo $vehiculo): string => "{$vehiculo->tipo->label()} {$vehiculo->placa}")->all(),
+            ...$this->conductores->map(fn (Conductor $conductor): string => "Conductor {$conductor->nombre_completo}")->all(),
+        ];
+    }
+
+    /**
+     * Lo mismo en una línea, o null si es general del área.
      */
     public function para(): ?string
     {
-        return match (true) {
-            $this->vehiculo !== null => "{$this->vehiculo->tipo->label()} {$this->vehiculo->placa}",
-            $this->conductor !== null => "Conductor {$this->conductor->nombre_completo}",
-            default => null,
-        };
+        return $this->destinos() === [] ? null : implode(', ', $this->destinos());
     }
 
     /**
@@ -147,6 +194,12 @@ class ValeGasto extends Model implements HasMedia
         $this->addMediaCollection('sustento')
             ->useDisk('local')
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+
+        // El voucher del pago: uno solo, el que se subió al anotarlo.
+        $this->addMediaCollection('voucher')
+            ->useDisk('local')
+            ->singleFile()
+            ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
     }
 
     public function etiquetaHistorial(): ?string
@@ -166,6 +219,9 @@ class ValeGasto extends Model implements HasMedia
             'aprobado_at' => 'datetime',
             'rechazado_at' => 'datetime',
             'anulado_at' => 'datetime',
+            'fecha_pago' => 'date',
+            'medio_pago' => MedioPago::class,
+            'pagado_at' => 'datetime',
         ];
     }
 }
