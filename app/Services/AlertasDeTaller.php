@@ -98,6 +98,8 @@ class AlertasDeTaller
                 'Se puede corregir y volver a pedir:',
                 route('almacen.compras.show', $vale),
             ]),
+            // Quien lo pidió se entera siempre, sea del área que sea.
+            tambienA: [$vale->solicitado_por],
         );
     }
 
@@ -126,6 +128,7 @@ class AlertasDeTaller
                 $completo ? 'Cuando llegue la mercadería, recíbela acá:' : 'Ver el pedido:',
                 route('almacen.compras.show', $vale),
             ]),
+            tambienA: [$vale->solicitado_por],
         );
     }
 

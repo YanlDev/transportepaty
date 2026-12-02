@@ -5,8 +5,8 @@ use App\Models\ValeCompra;
 
 /*
  * Quien pide una compra también puede anotar su pago (la asistente de
- * gerencia pide y sube el voucher), siempre que la haya aprobado otra
- * persona: el control está en la aprobación.
+ * gerencia pide y sube el voucher). El control está en la aprobación, que
+ * es de gerencia; desde el 02-12-2026 un gerente también paga la suya.
  */
 it('lets the requester record the payment once someone else approved it', function (): void {
     $asistente = actorConRol('gerencia');
@@ -23,7 +23,9 @@ it('lets the requester record the payment once someone else approved it', functi
         ->and($gerente->can('pagar', $pedido))->toBeTrue();
 });
 
-it('never lets the same person request, approve and pay', function (): void {
+it('lets gerencia record the payment of a purchase it requested and approved itself', function (): void {
+    // Gerencia compra sin esperar a un segundo gerente: su pedido nace
+    // aprobado y también anota el pago.
     $gerente = actorConRol('gerencia');
 
     $pedido = ValeCompra::factory()->create([
@@ -33,7 +35,7 @@ it('never lets the same person request, approve and pay', function (): void {
         'aprobado_at' => now(),
     ]);
 
-    expect($gerente->can('pagar', $pedido))->toBeFalse();
+    expect($gerente->can('pagar', $pedido))->toBeTrue();
 });
 
 it('still needs the permission to record payments', function (): void {

@@ -260,7 +260,8 @@ class ValeCompraController extends Controller
             'qr' => $vale->estado === EstadoValeCompra::Aprobado && ! $vale->estaAnulado()
                 ? $qr->celdas(route('vales.verificar', $vale->codigo_publico))
                 : null,
-            'esPropio' => $usuario !== null && $vale->solicitado_por === $usuario->id,
+            // Solo frena a quien aprueba emergencias sin ser de gerencia.
+            'esPropio' => $this->esPropioYNoLoPuedeAprobar($vale, $usuario),
             'maximoKb' => (int) config('uploads.imagenes.max_kb'),
         ]);
     }
@@ -340,6 +341,18 @@ class ValeCompraController extends Controller
     }
 
     /**
+     * Gerencia aprueba cualquier compra, también la suya: nadie espera a un
+     * segundo gerente. Quien solo aprueba emergencias (el jefe de
+     * operaciones) no aprueba la que él mismo pidió.
+     */
+    private function esPropioYNoLoPuedeAprobar(ValeCompra $vale, ?User $quien): bool
+    {
+        return $quien !== null
+            && $vale->solicitado_por === $quien->id
+            && ! $quien->checkPermissionTo(Permiso::ComprasAprobar);
+    }
+
+    /**
      * Quien aprueba las compras no espera a nadie para las suyas: el pedido
      * nace aprobado y firmado. El de los demás queda por aprobar.
      */
@@ -397,8 +410,8 @@ class ValeCompraController extends Controller
     {
         $this->authorize('aprobar', $vale);
 
-        if ($vale->solicitado_por === $request->user()?->id) {
-            throw ValidationException::withMessages(['firma' => 'No puedes aprobar una compra que pediste tú: la aprueba otra persona.']);
+        if ($this->esPropioYNoLoPuedeAprobar($vale, $request->user())) {
+            throw ValidationException::withMessages(['firma' => 'No puedes aprobar una compra que pediste tú: la aprueba gerencia.']);
         }
 
         if ($vale->tipo === TipoValeCompra::Normal && blank($vale->sustento_precio) && $vale->getMedia('cotizaciones')->isEmpty()) {

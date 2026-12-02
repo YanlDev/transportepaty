@@ -77,7 +77,7 @@ type Props = {
     hoy: string;
     /** La cuadrícula del QR de verificación; null si el pedido no está aprobado. */
     qr: boolean[][] | null;
-    /** Lo pidió quien lo está viendo: no puede aprobarlo. */
+    /** Lo pidió quien lo está viendo y no es de gerencia: no puede aprobarlo. */
     esPropio: boolean;
     maximoKb: number;
 };
@@ -204,8 +204,8 @@ export default function CompraShow({
                     </h2>
                     {esPropio ? (
                         <p className="text-sm text-muted-foreground">
-                            Esta compra la pediste tú: tiene que aprobarla otra
-                            persona.
+                            Esta compra la pediste tú: tiene que aprobarla
+                            gerencia.
                         </p>
                     ) : (
                         <>

@@ -61,20 +61,25 @@ class Alertas
      *
      * @param  list<int>|null  $soloA
      */
-    public function avisar(TipoAlerta $tipo, string $titulo, string $mensaje, ?string $url = null, ?User $autor = null, ?array $soloA = null, ?string $whatsapp = null, ?int $adjunto = null): void
+    public function avisar(TipoAlerta $tipo, string $titulo, string $mensaje, ?string $url = null, ?User $autor = null, ?array $soloA = null, ?string $whatsapp = null, ?int $adjunto = null, array $tambienA = []): void
     {
         if (self::$silencio > 0) {
             return;
         }
 
-        rescue(function () use ($tipo, $titulo, $mensaje, $url, $autor, $soloA, $whatsapp, $adjunto): void {
+        rescue(function () use ($tipo, $titulo, $mensaje, $url, $autor, $soloA, $whatsapp, $adjunto, $tambienA): void {
             $configuracion = ConfiguracionAlerta::para($tipo);
 
             if (! $configuracion->activa) {
                 return;
             }
 
+            // A los del tipo se suman los que el aviso nombra (quien pidió
+            // una compra se entera aunque su rol no esté en la lista).
             $usuarios = $this->destinatarios($configuracion)
+                ->merge(User::query()->activos()->whereKey(array_filter($tambienA))->get())
+                ->unique('id')
+                ->values()
                 ->reject(fn (User $usuario): bool => $usuario->id === $autor?->id)
                 ->when($soloA !== null, fn (Collection $usuarios) => $usuarios->whereIn('id', $soloA)->values());
 

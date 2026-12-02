@@ -219,6 +219,34 @@ it('is born approved and signed when whoever approves purchases asks for it', fu
         ->and(app(FirmaDeVales::class)->esAutentico($vale))->toBeTrue();
 })->with(['gerencia', 'admin']);
 
+it('lets gerencia approve and pay a purchase it asked for itself, without a second manager', function (): void {
+    actingAs(actorConRol('taller'))->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]]));
+    $gerente = actorConRol('gerencia');
+    // Un pedido que quedó «por aprobar» de antes, pedido por el propio gerente.
+    $vale = tap(ValeCompra::query()->sole())->update(['solicitado_por' => $gerente->id]);
+
+    actingAs($gerente)
+        ->get(route('almacen.compras.show', $vale))
+        ->assertInertia(fn (Assert $page) => $page->where('esPropio', false));
+
+    actingAs($gerente)->post(route('almacen.compras.aprobar', $vale))->assertSessionHasNoErrors();
+
+    expect($vale->refresh()->estado)->toBe(EstadoValeCompra::Aprobado)
+        ->and($gerente->can('pagar', $vale))->toBeTrue();
+});
+
+it('does not let the head of operaciones approve an emergency it asked for itself', function (): void {
+    $jefe = actorConRol('operaciones');
+    actingAs($jefe)->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]], [
+        'tipo' => 'emergencia', 'vehiculo_id' => Vehiculo::factory()->create()->id,
+    ]))->assertSessionHasNoErrors();
+    $vale = ValeCompra::query()->sole();
+
+    actingAs($jefe)->post(route('almacen.compras.aprobar', $vale))->assertSessionHasErrors('firma');
+
+    expect($vale->refresh()->estado)->toBe(EstadoValeCompra::Solicitado);
+});
+
 it('still waits for gerencia when anyone else asks for a purchase', function (): void {
     actingAs(actorConRol('taller'))
         ->post(route('almacen.compras.store'), pedidoDeCompra([[Articulo::factory()->create(), 1, 10]]))

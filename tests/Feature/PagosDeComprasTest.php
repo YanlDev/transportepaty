@@ -88,6 +88,29 @@ it('tells gerencia there is an order to approve, with the link to it', function 
     Notification::assertSentTo($this->contador, Alerta::class, fn (Alerta $alerta): bool => $alerta->tipo === TipoAlerta::PedidoResuelto);
 });
 
+it('tells whoever asked that the order was approved, even if its role is not on the list', function (): void {
+    ConfiguracionAlerta::factory()->create([
+        'tipo' => TipoAlerta::PedidoResuelto, 'activa' => true, 'por_app' => true, 'por_whatsapp' => false, 'roles' => ['contador'], 'usuarios' => [], 'areas' => [],
+    ]);
+    $pedido = pedidoDe400($this->almacen, $this->proveedor);
+
+    Notification::fake();
+    actingAs($this->gerencia)->post(route('almacen.compras.aprobar', $pedido))->assertSessionHasNoErrors();
+
+    Notification::assertSentTo($this->almacen, Alerta::class, fn (Alerta $alerta): bool => $alerta->tipo === TipoAlerta::PedidoResuelto);
+    Notification::assertNotSentTo($this->gerencia, Alerta::class);
+});
+
+it('tells operaciones about approved orders where nobody has the warehouse role', function (): void {
+    $operaciones = actorConRol('operaciones');
+    $pedido = pedidoDe400($this->almacen, $this->proveedor);
+
+    Notification::fake();
+    actingAs($this->gerencia)->post(route('almacen.compras.aprobar', $pedido))->assertSessionHasNoErrors();
+
+    Notification::assertSentTo($operaciones, Alerta::class, fn (Alerta $alerta): bool => $alerta->tipo === TipoAlerta::PedidoResuelto);
+});
+
 it('only lets gerencia approve from the link', function (): void {
     $pedido = pedidoDe400($this->almacen, $this->proveedor);
 
