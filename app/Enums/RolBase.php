@@ -43,7 +43,8 @@ enum RolBase: string
                 Permiso::AbastecimientoExcederTope, Permiso::AbastecimientoDespacharNoApta,
                 Permiso::AlmacenVerCostos,
                 Permiso::ComprasSolicitar, Permiso::ComprasAprobar, Permiso::ComprasAprobarEmergencia, Permiso::ComprasParciales,
-                // Quien aprueba suele ser quien hace la transferencia.
+                // Las compras las paga gerencia, no contabilidad: quien
+                // aprueba es quien hace la transferencia.
                 Permiso::ComprasPagar,
                 // Aprueba todos los vales de gasto y lleva sus categorías.
                 Permiso::GastosAprobar, Permiso::GastosAnular, Permiso::GastosCategorias,
@@ -109,8 +110,6 @@ enum RolBase: string
                 Permiso::AbastecimientoVer, Permiso::AbastecimientoViaticos,
                 Permiso::CobranzaVer, Permiso::CobranzaGestionar, Permiso::CobranzaAnular, Permiso::CobranzaCerrarMes,
                 Permiso::CuentasVer, Permiso::CuentasGestionar,
-                // Anota los pagos a proveedores de las compras aprobadas.
-                Permiso::ComprasVer, Permiso::ComprasPagar,
                 // Ve los vales de todas las áreas: es quien después los paga.
                 Permiso::GastosVer, Permiso::GastosSolicitar,
             ],

@@ -39,6 +39,8 @@ beforeEach(function (): void {
     $this->almacen = actorConRol('almacen');
     $this->gerencia = actorConRol('gerencia');
     $this->contador = actorConRol('contador');
+    // Las compras las paga gerencia: otro gerente, distinto del que aprueba.
+    $this->otroGerente = actorConRol('gerencia');
     $this->proveedor = Proveedor::factory()->create(['cuenta_pago' => 'BCP soles 215-1234567-0-12']);
 });
 
@@ -81,11 +83,11 @@ it('tells gerencia there is an order to approve, with the link to it', function 
     // Quien pidió no recibe su propio aviso.
     Notification::assertNotSentTo($this->almacen, Alerta::class);
 
-    // Al aprobarse, quien compra y contabilidad se enteran.
+    // Al aprobarse, quien compra se entera. Contabilidad no: no lleva compras.
     actingAs($this->gerencia)->post(route('almacen.compras.aprobar', $pedido))->assertSessionHasNoErrors();
 
     Notification::assertSentTo($this->almacen, Alerta::class, fn (Alerta $alerta): bool => $alerta->tipo === TipoAlerta::PedidoResuelto);
-    Notification::assertSentTo($this->contador, Alerta::class, fn (Alerta $alerta): bool => $alerta->tipo === TipoAlerta::PedidoResuelto);
+    Notification::assertNotSentTo($this->contador, Alerta::class);
 });
 
 it('tells whoever asked that the order was approved, even if its role is not on the list', function (): void {
@@ -118,10 +120,10 @@ it('only lets gerencia approve from the link', function (): void {
     auth()->logout();
     $this->get(route('almacen.compras.show', $pedido))->assertRedirect(route('login'));
 
-    actingAs($this->contador)
-        ->get(route('almacen.compras.show', $pedido))
-        ->assertInertia(fn (Assert $page) => $page->where('puede.aprobar', false));
+    // Contabilidad no lleva las compras: ni las ve.
+    actingAs($this->contador)->get(route('almacen.compras.show', $pedido))->assertForbidden();
     actingAs($this->contador)->post(route('almacen.compras.aprobar', $pedido))->assertForbidden();
+    actingAs($this->contador)->get(route('almacen.compras.index'))->assertForbidden();
 
     actingAs($this->gerencia)
         ->get(route('almacen.compras.show', $pedido))
@@ -161,7 +163,7 @@ it('records a cash-down purchase as paid with its voucher', function (): void {
         ->and($pedido->tienePagoPendiente())->toBeFalse()
         ->and($pedido->pagos()->sole()->voucher_id)->not->toBeNull();
 
-    actingAs($this->contador)
+    actingAs($this->otroGerente)
         ->get(route('almacen.compras.show', $pedido))
         ->assertInertia(fn (Assert $page) => $page
             ->where('vale.pago.por_pagar', 0)
@@ -175,15 +177,15 @@ it('pays a credit purchase in parts, by its due date, and voids a wrong payment'
 
     expect($pedido->refresh()->pagoVenceEl()?->toDateString())->toBe('2026-12-19');
 
-    // Contabilidad anota un adelanto en efectivo: sin operación ni voucher.
-    actingAs($this->contador)
+    // Otro gerente anota un adelanto en efectivo: sin operación ni voucher.
+    actingAs($this->otroGerente)
         ->post(route('almacen.compras.pagos.store', $pedido), ['fecha' => '2026-11-19', 'monto' => 150, 'medio' => 'efectivo'])
         ->assertSessionHasNoErrors();
 
     expect($pedido->refresh()->porPagar())->toBe(250.0)->and($pedido->tienePagoPendiente())->toBeTrue();
 
     // Aparece en «Por pagar» de la portada, para quien paga.
-    actingAs($this->contador)
+    actingAs($this->otroGerente)
         ->get(route('almacen.compras.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('porPagar.0.id', $pedido->id)
@@ -191,7 +193,7 @@ it('pays a credit purchase in parts, by its due date, and voids a wrong payment'
             ->where('porPagar.0.vence_el', '2026-12-19'));
 
     // Se anotó mal: se anula con su motivo y vuelve a deberse todo.
-    actingAs($this->contador)
+    actingAs($this->otroGerente)
         ->post(route('almacen.compras.pagos.anular', [$pedido, $pedido->pagos()->sole()]), ['motivo' => 'Era de otro pedido'])
         ->assertSessionHasNoErrors();
 

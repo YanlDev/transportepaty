@@ -71,7 +71,7 @@ enum TipoAlerta: string
             self::DocumentosPorVencer => 'Una vez al día: SOAT, revisiones y licencias vencidas o que vencen pronto.',
             self::FacturasVencidas => 'Una vez al día: las facturas vencidas que siguen sin cobrar.',
             self::PedidoPorAprobar => 'Cuando alguien pide una compra (o la corrige): gerencia la revisa y la aprueba desde el enlace.',
-            self::PedidoResuelto => 'Cuando gerencia aprueba o rechaza un pedido: quien compra ya sabe si puede comprar, y contabilidad que hay un pago pendiente.',
+            self::PedidoResuelto => 'Cuando gerencia aprueba o rechaza un pedido: quien lo pidió y quien compra ya saben si se puede comprar.',
             self::PagoRegistrado => 'Cuando se anota el pago de una compra: ya se puede recoger la mercadería.',
             self::ValeGastoPorAprobar => 'Cuando un área pide un vale de gasto: gerencia lo revisa y lo aprueba desde el enlace.',
             self::ValeGastoResuelto => 'A quien pidió el vale de gasto, cuando gerencia lo aprueba o lo rechaza.',
@@ -105,7 +105,7 @@ enum TipoAlerta: string
             self::ValeGastoResuelto => ['operaciones', 'taller', 'abastecimiento', 'contador', 'rrhh', 'almacen'],
             // Operaciones lleva el almacén donde no hay almacenero: sin
             // ella, nadie se enteraba de que ya se podía comprar o recibir.
-            self::PedidoResuelto => ['operaciones', 'almacen', 'taller', 'contador'],
+            self::PedidoResuelto => ['operaciones', 'almacen', 'taller'],
             self::PagoRegistrado => ['operaciones', 'almacen', 'taller'],
             self::RequerimientoPorAprobar => ['operaciones'],
             self::OrdenPorValidar => ['operaciones'],
