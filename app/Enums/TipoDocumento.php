@@ -14,6 +14,7 @@ enum TipoDocumento: string
     case HabilitacionMtc = 'habilitacion_mtc';
     case Matpel = 'matpel';
     case Bonificacion = 'bonificacion';
+    case PaseVehicular = 'pase_vehicular';
     case Otro = 'otro';
 
     public function label(): string
@@ -25,6 +26,7 @@ enum TipoDocumento: string
             self::HabilitacionMtc => 'TUC (habilitación MTC)',
             self::Matpel => 'MATPEL (materiales peligrosos)',
             self::Bonificacion => 'Permiso de bonificación (PROVIAS)',
+            self::PaseVehicular => 'Pase vehicular (San Rafael)',
             self::Otro => 'Otro',
         };
     }
@@ -42,6 +44,7 @@ enum TipoDocumento: string
             self::HabilitacionMtc => 'TUC',
             self::Matpel => 'MATPEL',
             self::Bonificacion => 'BONIF',
+            self::PaseVehicular => 'PASE',
             self::Otro => 'OTRO',
         };
     }
@@ -61,13 +64,15 @@ enum TipoDocumento: string
     }
 
     /**
-     * Indica si el documento es exigible para que la unidad salga a ruta. Todos
-     * lo son salvo «Otro», que es un cajón para papeles sueltos y no un
-     * requisito, así que no entra en el semáforo documental.
+     * Indica si el documento es exigible para que la unidad salga a ruta. No lo
+     * son «Otro», que es un cajón para papeles sueltos, ni el pase vehicular de
+     * la mina, que solo lo llevan las unidades que entran a San Rafael: a una
+     * que no sube no se le puede marcar como faltante. Lo que no es exigible no
+     * entra en el semáforo documental, aunque su vencimiento sí se avisa.
      */
     public function esObligatorio(): bool
     {
-        return $this !== self::Otro;
+        return ! in_array($this, [self::PaseVehicular, self::Otro], true);
     }
 
     /**
@@ -77,7 +82,7 @@ enum TipoDocumento: string
     public function sueleVencer(): bool
     {
         return match ($this) {
-            self::Soat, self::RevisionTecnicaCarga, self::HabilitacionMtc, self::Matpel => true,
+            self::Soat, self::RevisionTecnicaCarga, self::HabilitacionMtc, self::Matpel, self::PaseVehicular => true,
             self::TarjetaPropiedad, self::Bonificacion, self::Otro => false,
         };
     }
