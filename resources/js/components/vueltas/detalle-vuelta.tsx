@@ -223,11 +223,20 @@ export function DetalleVuelta({
                                         desde: parada.origen ?? '¿?',
                                         hasta: parada.destino ?? '¿?',
                                         carga:
-                                            parada.tipo_carga === 'vacio'
-                                                ? 'vacía'
-                                                : parada.tipo_carga_label,
+                                            parada.tipo_carga !== 'vacio'
+                                                ? parada.tipo_carga_label
+                                                : (
+                                                        vuelta.paradas_de_retorno_vacio ??
+                                                        []
+                                                    ).includes(parada.id)
+                                                  ? 'retorno vacío'
+                                                  : 'vacía',
                                         vacio: parada.tipo_carga === 'vacio',
                                         hecha: parada.guias.length > 0,
+                                        retornoVacio: (
+                                            vuelta.paradas_de_retorno_vacio ??
+                                            []
+                                        ).includes(parada.id),
                                     }))}
                                 />
                                 {vuelta.regreso.length === 0 && (

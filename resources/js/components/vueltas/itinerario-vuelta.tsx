@@ -11,6 +11,8 @@ export type ParadaItinerario = {
     vacio: boolean;
     /** Ya tiene GR: pasó. */
     hecha?: boolean;
+    /** Un vacío que se cobra: va en morado lleno, no apagado. */
+    retornoVacio?: boolean;
 };
 
 const ACENTO = {
@@ -29,7 +31,8 @@ const ACENTO = {
 /**
  * La ruta de la vuelta de punta a punta, como el itinerario de un pasaje:
  * los lugares en fila y, entre uno y otro, lo que lleva la unidad. La ida en
- * ámbar, el regreso en violeta; los tramos vacíos con línea punteada.
+ * ámbar, el regreso en violeta; los tramos vacíos con línea punteada, y el
+ * vacío que se cobra con su etiqueta morada.
  */
 export function ItinerarioVuelta({ paradas }: { paradas: ParadaItinerario[] }) {
     if (paradas.length === 0) {
@@ -68,17 +71,21 @@ export function ItinerarioVuelta({ paradas }: { paradas: ParadaItinerario[] }) {
                             <span
                                 className={cn(
                                     'h-0.5 w-full',
-                                    parada.vacio
-                                        ? 'border-t-2 border-dashed border-muted-foreground/40 bg-transparent'
-                                        : acento.linea,
+                                    parada.retornoVacio
+                                        ? 'border-t-2 border-dashed border-violet-500 bg-transparent'
+                                        : parada.vacio
+                                          ? 'border-t-2 border-dashed border-muted-foreground/40 bg-transparent'
+                                          : acento.linea,
                                 )}
                             />
                             <span
                                 className={cn(
                                     'flex items-center gap-1 text-[11px] whitespace-nowrap',
-                                    parada.vacio
-                                        ? 'text-muted-foreground italic'
-                                        : acento.texto,
+                                    parada.retornoVacio
+                                        ? 'rounded-full bg-violet-600 px-1.5 font-medium text-white dark:bg-violet-500'
+                                        : parada.vacio
+                                          ? 'text-muted-foreground italic'
+                                          : acento.texto,
                                 )}
                             >
                                 {parada.hecha && <Lock className="size-3" />}

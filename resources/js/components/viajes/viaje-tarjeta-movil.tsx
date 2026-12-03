@@ -3,6 +3,11 @@ import { Copiable } from '@/components/copiable';
 import { MarcaBf } from '@/components/marca-bf';
 import { Button } from '@/components/ui/button';
 import { AccionAnulacion } from '@/components/viajes/anulacion-viaje';
+import {
+    BORDE_RETORNO_VACIO,
+    ChipRetornoVacio,
+    FONDO_RETORNO_VACIO,
+} from '@/components/viajes/chip-retorno-vacio';
 import { ClienteConRemitente } from '@/components/viajes/cliente-con-remitente';
 import { DeleteViajeDialog } from '@/components/viajes/delete-viaje-dialog';
 import { PesoCelda } from '@/components/viajes/peso-celda';
@@ -44,6 +49,9 @@ export function ViajeTarjetaMovil({
                 'flex flex-col gap-2 rounded-xl border bg-card p-3',
                 colorGrupo && cn('border-l-2', colorGrupo),
                 viaje.anulacion && 'bg-muted/40 opacity-60',
+                viaje.retorno_vacio &&
+                    !viaje.anulacion &&
+                    cn(FONDO_RETORNO_VACIO, BORDE_RETORNO_VACIO),
             )}
         >
             <button
@@ -111,6 +119,11 @@ export function ViajeTarjetaMovil({
                     >
                         <Copiable valor={viaje.numero_gr} etiqueta="N° GR" />
                     </span>
+                    {viaje.retorno_vacio && (
+                        <ChipRetornoVacio
+                            trayecto={viaje.retorno_vacio.trayecto}
+                        />
+                    )}
                     {/* Fuera del botón de la tarjeta: un botón no puede ir
                         dentro de otro. */}
                     {viaje.falta_peso && <PesoCelda viaje={viaje} />}

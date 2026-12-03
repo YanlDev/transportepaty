@@ -79,7 +79,10 @@ class AsignadorVueltas
                 && $parada->zona_destino === $destino);
         $conCarga = $delTrayecto->reject(fn (ParadaVuelta $parada): bool => $parada->esVacio());
 
-        $parada = $conCarga->first(fn (ParadaVuelta $parada): bool => $parada->tipo_carga === $guia->tipo_carga)
+        // Con dos paradas de la misma carga (el segundo metálico al Callao
+        // después de un retorno vacío), la GR va a la que todavía no tiene.
+        $parada = $conCarga->first(fn (ParadaVuelta $parada): bool => $parada->tipo_carga === $guia->tipo_carga && (int) $parada->viajes_count === 0)
+            ?? $conCarga->first(fn (ParadaVuelta $parada): bool => $parada->tipo_carga === $guia->tipo_carga)
             ?? $conCarga->first(fn (ParadaVuelta $parada): bool => (int) $parada->viajes_count === 0)
             // Se programó vacía y consiguió carga: la GR reemplaza ese vacío.
             ?? $delTrayecto->first(fn (ParadaVuelta $parada): bool => $this->esVacioReemplazable($parada, $guia));

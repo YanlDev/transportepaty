@@ -83,6 +83,7 @@ it('carries the same operativo columns as the viajes list', function (): void {
                 'estado_label',
                 'motivo_no_facturable',
                 'facturas',
+                'retorno_vacio',
             ])
         ));
 });

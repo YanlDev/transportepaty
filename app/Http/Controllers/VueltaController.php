@@ -18,6 +18,7 @@ use App\Models\Conductor;
 use App\Models\EnvioWhatsapp;
 use App\Models\HistorialCambio;
 use App\Models\ParadaVuelta;
+use App\Models\RetornoVacio;
 use App\Models\RevisionTaller;
 use App\Models\Ruta;
 use App\Models\RutaVuelta;
@@ -689,6 +690,8 @@ class VueltaController extends Controller
             'conductor:id,nombres,apellidos,telefono,telefono_alterno',
             'revisiones.usuario:id,name',
             'rutas.usuario:id,name',
+            'retornosVacios.viaje:id,numero_gr,fecha_traslado',
+            'retornosVacios.factura:id,numero',
             'llegadaRegistradaPor:id,name',
             'paradas.viajeContinuado:id,numero_gr,parada_vuelta_id',
             'paradas.viajeContinuado.parada.vuelta:id,codigo',
@@ -772,9 +775,54 @@ class VueltaController extends Controller
                 'por' => $ruta->usuario?->name,
                 'fecha' => $ruta->created_at->toDateString(),
                 // Con combustible ya autorizado contra él, se queda.
-                'quitable' => ($request->user()?->can('update', $vuelta) ?? false) && ! $vuelta->tramoConGastos($ruta->sentido),
+                'quitable' => ($request->user()?->can('update', $vuelta) ?? false) && ! $vuelta->tramoConGastos($ruta->sentido)
+                    && ! $vuelta->retornosVacios->contains(fn (RetornoVacio $retorno): bool => $retorno->ruta_vuelta_id === $ruta->id && $retorno->estaFacturado()),
+                'retorno_vacio' => $this->retornoVacio($vuelta->retornosVacios->firstWhere('ruta_vuelta_id', $ruta->id)),
             ])->values()->all(),
+            // Lo que se puede marcar con «Regresa vacía» en este ticket.
+            'opciones_retorno_vacio' => ($request->user()?->can('update', $vuelta) ?? false) ? $this->opcionesDeRetornoVacio() : [],
+            'paradas_de_retorno_vacio' => $vuelta->retornosVacios->flatMap(fn (RetornoVacio $retorno): array => $retorno->paradas_creadas ?? [])->values()->all(),
         ];
+    }
+
+    /**
+     * El retorno vacío que se cobra, como lo muestra el ticket: de qué GR
+     * cuelga (o si todavía la espera) y si ya está facturado.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function retornoVacio(?RetornoVacio $retorno): ?array
+    {
+        return $retorno === null ? null : [
+            'id' => $retorno->id,
+            'trayecto' => $retorno->trayecto(),
+            'fecha' => $retorno->fecha->toDateString(),
+            'guia' => $retorno->viaje?->numero_gr,
+            'factura' => $retorno->factura?->numero,
+        ];
+    }
+
+    /**
+     * Las rutas de retorno vacío del catálogo, con sus galones.
+     *
+     * @return list<array{value: string, label: string, descripcion: string, galones: float|null}>
+     */
+    private function opcionesDeRetornoVacio(): array
+    {
+        return once(fn (): array => Ruta::query()
+            ->where('activa', true)
+            ->where('cobra_retorno_vacio', true)
+            ->enOrden()
+            ->with(['lineas.punto:id,nombre', 'variantes'])
+            ->get()
+            ->map(fn (Ruta $ruta): array => [
+                'value' => (string) $ruta->id,
+                'label' => $ruta->nombre,
+                'descripcion' => $ruta->descripcion ?? '',
+                'galones' => $ruta->topePara(null),
+            ])
+            ->values()
+            ->all());
     }
 
     /**

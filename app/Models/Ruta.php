@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $descripcion
  * @property SentidoTramo|null $sentido Null: sirve en la ida y en la vuelta.
  * @property bool $es_complemento
+ * @property bool $cobra_retorno_vacio Un retorno vacío que se le cobra al cliente: al sumarla al ticket nace el cobro.
  * @property bool $por_tramos Sus galones salen de la tabla de tramos según su recorrido, no se escriben a mano.
  * @property TipoCarga|null $sube_con Un complemento que se suma solo cuando la ida sube a la mina con esta carga (con escoria, +10 gal).
  * @property list<ParadaRuta> $paradas
@@ -46,7 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, VarianteRuta> $variantes
  */
 #[Fillable([
-    'nombre', 'descripcion', 'sentido', 'es_complemento', 'por_tramos', 'sube_con', 'paradas', 'pide_destino',
+    'nombre', 'descripcion', 'sentido', 'es_complemento', 'cobra_retorno_vacio', 'por_tramos', 'sube_con', 'paradas', 'pide_destino',
     'dias_viaje', 'km_estandar', 'color', 'nota', 'activa', 'orden',
 ])]
 class Ruta extends Model
@@ -190,6 +191,7 @@ class Ruta extends Model
         return [
             'sentido' => SentidoTramo::class,
             'es_complemento' => 'boolean',
+            'cobra_retorno_vacio' => 'boolean',
             'por_tramos' => 'boolean',
             'sube_con' => TipoCarga::class,
             'paradas' => 'array',

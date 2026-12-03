@@ -1,6 +1,11 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { StatusTone } from '@/components/ui/status-badge';
+import {
+    BORDE_RETORNO_VACIO,
+    ChipRetornoVacio,
+    FONDO_RETORNO_VACIO,
+} from '@/components/viajes/chip-retorno-vacio';
 import { TipoCargaBadge } from '@/components/viajes/tipo-carga-badge';
 import { formatearFecha } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -24,14 +29,18 @@ export function EstadoVueltaBadge({ vuelta }: { vuelta: Vuelta }) {
 
 /**
  * Una parada: de dónde a dónde, con qué carga y para quién. El vacío va
- * apagado: recorre la ruta pero no lleva GR.
+ * apagado: recorre la ruta pero no lleva GR. El vacío que se cobra va en
+ * morado, igual que la carga que la unidad fue a buscar con él.
  */
 function Parada({
     parada,
     conGuias,
+    retornoVacio,
 }: {
     parada: ParadaVuelta;
     conGuias: boolean;
+    /** Nació de un retorno vacío que se cobra. */
+    retornoVacio: boolean;
 }) {
     const vacio = parada.tipo_carga === 'vacio';
 
@@ -41,13 +50,21 @@ function Parada({
                 'flex flex-col gap-1 rounded-md border px-3 py-2 text-sm',
                 (vacio || parada.pendiente) &&
                     'border-dashed text-muted-foreground',
+                retornoVacio &&
+                    cn(
+                        FONDO_RETORNO_VACIO,
+                        BORDE_RETORNO_VACIO,
+                        'text-foreground',
+                    ),
             )}
         >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium">
                     {parada.origen ?? '¿?'} → {parada.destino ?? '¿?'}
                 </span>
-                {vacio ? (
+                {vacio && retornoVacio ? (
+                    <ChipRetornoVacio />
+                ) : vacio ? (
                     <span className="text-xs italic">vacío</span>
                 ) : (
                     <TipoCargaBadge
@@ -96,11 +113,13 @@ function Tramo({
     subida,
     paradas,
     conGuias,
+    deRetornoVacio,
 }: {
     titulo: string;
     subida: boolean;
     paradas: ParadaVuelta[];
     conGuias: boolean;
+    deRetornoVacio: number[];
 }) {
     return (
         <div className="flex min-w-0 flex-col gap-2">
@@ -123,6 +142,7 @@ function Tramo({
                             key={parada.id}
                             parada={parada}
                             conGuias={conGuias}
+                            retornoVacio={deRetornoVacio.includes(parada.id)}
                         />
                     ))}
                 </ol>
@@ -142,6 +162,8 @@ export function TramosVuelta({
     vuelta: Vuelta;
     conGuias?: boolean;
 }) {
+    const deRetornoVacio = vuelta.paradas_de_retorno_vacio ?? [];
+
     return (
         <div className="grid gap-4 md:grid-cols-2">
             <Tramo
@@ -149,12 +171,14 @@ export function TramosVuelta({
                 subida={false}
                 paradas={vuelta.ida}
                 conGuias={conGuias}
+                deRetornoVacio={deRetornoVacio}
             />
             <Tramo
                 titulo="Vuelta"
                 subida
                 paradas={vuelta.regreso}
                 conGuias={conGuias}
+                deRetornoVacio={deRetornoVacio}
             />
         </div>
     );

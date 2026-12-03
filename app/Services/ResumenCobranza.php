@@ -6,6 +6,7 @@ use App\Enums\EstadoCobranza;
 use App\Enums\Moneda;
 use App\Models\Cliente;
 use App\Models\Factura;
+use App\Models\RetornoVacio;
 use App\Models\Viaje;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -300,8 +301,12 @@ class ResumenCobranza
         $sinCliente = [...$filtros, 'cliente' => null];
         $delRecorte = fn (): Builder => $this->consulta($sinCliente)->reorder()->select('viajes.id');
 
+        // Una factura de retornos vacíos no cobra GR: cuenta por las GR de
+        // las que cuelgan sus retornos, que es donde cae en el calendario.
         $facturas = Factura::query()
-            ->whereHas('viajes', fn ($query) => $query->whereIn('viajes.id', $delRecorte()))
+            ->where(fn ($query) => $query
+                ->whereHas('viajes', fn ($query) => $query->whereIn('viajes.id', $delRecorte()))
+                ->orWhereHas('retornosVacios', fn ($query) => $query->whereIn('viaje_id', $delRecorte())))
             ->when($filtros['cliente'], fn ($query, string $cliente) => $this->facturadasA($query, $cliente))
             ->with($relaciones)
             ->orderBy('fecha_emision')
@@ -315,6 +320,11 @@ class ResumenCobranza
             ->whereIn('factura_viaje.factura_id', $facturas->modelKeys())
             ->toBase()
             ->get(['factura_viaje.factura_id', 'viajes.id'])
+            ->concat(RetornoVacio::query()
+                ->whereIn('factura_id', $facturas->modelKeys())
+                ->whereNotNull('viaje_id')
+                ->toBase()
+                ->get(['factura_id', 'viaje_id as id']))
             ->groupBy('factura_id')
             ->map(fn (Collection $filas): array => $filas->map(fn (object $fila): int => (int) $fila->id)->values()->all());
 

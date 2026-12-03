@@ -60,6 +60,7 @@ class ContabilidadController extends Controller
                 'carreta:id,placa',
                 'conductor:id,nombres,apellidos',
                 'clienteDelPadron:id,alias',
+                'retornoVacio.factura:id,numero',
                 'media',
                 'facturas' => fn ($query) => $query->orderBy('fecha_emision')->orderBy('facturas.id'),
                 'facturas.cuentaBancaria:id,tipo,alias,banco',
@@ -298,6 +299,8 @@ class ContabilidadController extends Controller
     {
         return Factura::query()
             ->whereDoesntHave('viajes')
+            // La de retornos vacíos no cobra GR: ya está asociada a ellos.
+            ->whereDoesntHave('retornosVacios')
             ->with('media')
             ->orderBy('fecha_emision')
             ->get()

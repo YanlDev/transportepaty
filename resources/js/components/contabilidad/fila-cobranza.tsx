@@ -3,9 +3,11 @@ import { CeldaGrFisica } from '@/components/contabilidad/celda-gr-fisica';
 import { CeldasCobranza } from '@/components/contabilidad/celdas-cobranza';
 import { DescargarGuia } from '@/components/contabilidad/descargar-guia';
 import { EstadoCobranzaBadge } from '@/components/contabilidad/estado-cobranza-badge';
+import { RetornoVacioDeLaGuia } from '@/components/contabilidad/retorno-vacio-de-la-guia';
 import { DireccionCelda } from '@/components/direccion-celda';
 import { Checkbox } from '@/components/ui/checkbox';
 import { TableCell, TableRow } from '@/components/ui/table';
+import { FONDO_RETORNO_VACIO } from '@/components/viajes/chip-retorno-vacio';
 import { ClienteConRemitente } from '@/components/viajes/cliente-con-remitente';
 import { ConductorCelda } from '@/components/viajes/conductor-celda';
 import { GuiasRemitenteCelda } from '@/components/viajes/guias-remitente-celda';
@@ -47,7 +49,10 @@ export function FilaCobranza({
     // Sin facturas igual hay una línea: la de «+ factura».
     const lineas = viaje.facturas.length === 0 ? [null] : viaje.facturas;
     const alto = lineas.length;
-    const claseLinea = cn(seleccionado && 'bg-primary/5');
+    const claseLinea = cn(
+        viaje.retorno_vacio && FONDO_RETORNO_VACIO,
+        seleccionado && 'bg-primary/5',
+    );
 
     return (
         <>
@@ -151,6 +156,9 @@ function ColumnasOperacion({
                     {viaje.numero_gr}
                     <DescargarGuia viaje={viaje} />
                 </div>
+                {viaje.retorno_vacio && (
+                    <RetornoVacioDeLaGuia retorno={viaje.retorno_vacio} />
+                )}
             </TableCell>
             <TableCell
                 rowSpan={alto}

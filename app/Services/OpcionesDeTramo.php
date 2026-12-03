@@ -24,7 +24,9 @@ class OpcionesDeTramo
     public function todas(): array
     {
         $opciones = ['ida' => [], 'regreso' => []];
-        $rutas = Ruta::query()->where('activa', true)->enOrden()->with(['lineas.punto:id,nombre', 'variantes'])->get();
+        // Las de retorno vacío no se eligen acá: entran con «Regresa
+        // vacía», que además deja el cobro (ver `RetornosVacios`).
+        $rutas = Ruta::query()->where('activa', true)->where('cobra_retorno_vacio', false)->enOrden()->with(['lineas.punto:id,nombre', 'variantes'])->get();
 
         foreach ($rutas as $ruta) {
             foreach (SentidoTramo::cases() as $sentido) {

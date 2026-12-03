@@ -52,6 +52,7 @@ use App\Http\Controllers\PlanMantenimientoController;
 use App\Http\Controllers\ReciboWhatsappController;
 use App\Http\Controllers\ReporteCobranzaController;
 use App\Http\Controllers\ReposicionEquipamientoController;
+use App\Http\Controllers\RetornoVacioController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\RutaController;
 use App\Http\Controllers\SolicitudTrabajoController;
@@ -97,11 +98,11 @@ Route::middleware('auth')->group(function () {
     // pantalla, acá se juntan.
     Route::get('configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
 
-    Route::resource('conductores', ConductorController::class)
     // Antes del resource: si no, `conductores/{conductor}` se queda con la ruta.
     Route::get('conductores/reporte-documental', [ConductorController::class, 'reporteDocumental'])
         ->name('conductores.reporte-documental');
 
+    Route::resource('conductores', ConductorController::class)
         ->parameters(['conductores' => 'conductor']);
 
     // El año completo de asistencia va aparte de la ficha: son doce
@@ -220,6 +221,10 @@ Route::middleware('auth')->group(function () {
     // Sacar un solo viaje de su factura, sin anular la factura entera.
     Route::delete('facturas/{factura}/viajes/{viaje}', [FacturaController::class, 'desvincular'])
         ->name('facturas.desvincular');
+    // Los retornos vacíos que se cobran: se facturan juntos, aparte del flete.
+    Route::get('contabilidad/retornos-vacios', [RetornoVacioController::class, 'index'])->name('retornos-vacios.index');
+    Route::post('contabilidad/retornos-vacios/factura', [RetornoVacioController::class, 'facturar'])->name('retornos-vacios.facturar');
+    Route::delete('contabilidad/retornos-vacios/{retorno}/factura', [RetornoVacioController::class, 'sacarDeLaFactura'])->name('retornos-vacios.sacar');
 
     // Qué unidades salen con carga particular cada día. Se carga antes de
     // que exista la GR, así que no se deduce de `viajes`.
@@ -314,6 +319,9 @@ Route::middleware('auth')->group(function () {
     Route::post('vueltas/{vuelta}/llegada', [VueltaController::class, 'registrarLlegada'])->name('vueltas.llegada');
     Route::post('vueltas/{vuelta}/adicionales', [AdicionalTramoController::class, 'store'])->name('vueltas.adicionales.store');
     Route::delete('vueltas/{vuelta}/adicionales/{adicional}', [AdicionalTramoController::class, 'destroy'])->name('vueltas.adicionales.destroy');
+    // «Regresa vacía»: el retorno vacío que se cobra nace en el ticket.
+    Route::post('vueltas/{vuelta}/retornos-vacios', [RetornoVacioController::class, 'store'])->name('vueltas.retornos-vacios.store');
+    Route::delete('vueltas/{vuelta}/retornos-vacios/{retorno}', [RetornoVacioController::class, 'destroy'])->name('vueltas.retornos-vacios.destroy');
     Route::post('vueltas/{vuelta}/cerrar', [VueltaController::class, 'cerrar'])->name('vueltas.cerrar');
     Route::post('vueltas/{vuelta}/reabrir', [VueltaController::class, 'reabrir'])->name('vueltas.reabrir');
     Route::post('vueltas/{vuelta}/revisado', [VueltaController::class, 'revisado'])->name('vueltas.revisado');

@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Enums\SentidoTramo;
 use App\Http\Requests\GuardarAdicionalRequest;
+use App\Models\RetornoVacio;
 use App\Models\Ruta;
 use App\Models\RutaVuelta;
 use App\Models\Vuelta;
+use App\Services\RetornosVacios;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -82,6 +84,16 @@ class AdicionalTramoController extends Controller
         $this->authorize('update', $vuelta);
 
         abort_unless($adicional->vuelta_id === $vuelta->id && $adicional->esAdicional(), 404);
+
+        // El adicional de un retorno vacío no se va solo: se quita el
+        // retorno entero, con su parada y su cobro.
+        $retorno = RetornoVacio::query()->where('ruta_vuelta_id', $adicional->id)->first();
+
+        if ($retorno !== null) {
+            app(RetornosVacios::class)->quitar($retorno);
+
+            return back()->with('toast', ['type' => 'success', 'message' => 'Retorno vacío quitado del ticket.']);
+        }
 
         if ($vuelta->tramoConGastos($adicional->sentido)) {
             throw ValidationException::withMessages([

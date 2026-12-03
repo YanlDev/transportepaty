@@ -304,6 +304,16 @@ class Vuelta extends Model
     }
 
     /**
+     * Los retornos vacíos que se cobran y nacieron en este ticket.
+     *
+     * @return HasMany<RetornoVacio, $this>
+     */
+    public function retornosVacios(): HasMany
+    {
+        return $this->hasMany(RetornoVacio::class);
+    }
+
+    /**
      * @return HasManyThrough<Viaje, ParadaVuelta, $this>
      */
     public function viajes(): HasManyThrough

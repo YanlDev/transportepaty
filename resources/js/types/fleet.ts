@@ -336,6 +336,21 @@ export type ViajeListItem = {
      * quien ve la cobranza: null para el resto; vacío si no se facturó.
      */
     facturas?: FacturaDeViaje[] | null;
+    /**
+     * El retorno vacío que se cobra colgado de esta GR: la unidad volvió
+     * vacía para cargarla. Se factura aparte del flete.
+     */
+    retorno_vacio?: RetornoVacioDeViaje | null;
+};
+
+export type RetornoVacioDeViaje = {
+    id: number;
+    /** «Pisco → Mina San Rafael». */
+    trayecto: string;
+    /** Cuándo se liberó la unidad vacía. */
+    fecha: string;
+    /** El número de la factura de retornos vacíos; null si falta facturar. */
+    factura: string | null;
 };
 
 /** Una factura de la GR, vista desde `/viajes`: lo justo para ubicarla y abrirla. */

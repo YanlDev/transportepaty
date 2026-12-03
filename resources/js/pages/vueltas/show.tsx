@@ -33,6 +33,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { AdicionalesVuelta } from '@/components/vueltas/adicionales-vuelta';
 import { AvisosVuelta } from '@/components/vueltas/avisos-vuelta';
 import { EtapaBadge } from '@/components/vueltas/etapa-badge';
 import { ItinerarioVuelta } from '@/components/vueltas/itinerario-vuelta';
@@ -423,11 +424,20 @@ export default function ExpedienteTicket({
                                         desde: parada.origen ?? '¿?',
                                         hasta: parada.destino ?? '¿?',
                                         carga:
-                                            parada.tipo_carga === 'vacio'
-                                                ? 'vacía'
-                                                : parada.tipo_carga_label,
+                                            parada.tipo_carga !== 'vacio'
+                                                ? parada.tipo_carga_label
+                                                : (
+                                                        ticket.paradas_de_retorno_vacio ??
+                                                        []
+                                                    ).includes(parada.id)
+                                                  ? 'retorno vacío'
+                                                  : 'vacía',
                                         vacio: parada.tipo_carga === 'vacio',
                                         hecha: parada.guias.length > 0,
+                                        retornoVacio: (
+                                            ticket.paradas_de_retorno_vacio ??
+                                            []
+                                        ).includes(parada.id),
                                     }),
                                 )}
                             />
@@ -438,6 +448,7 @@ export default function ExpedienteTicket({
                             )}
                         </div>
                         <TramosVuelta vuelta={ticket} conGuias />
+                        <AdicionalesVuelta vuelta={ticket} />
                     </div>
                 )}
 

@@ -12,6 +12,10 @@ import {
 } from '@/components/ui/table';
 import { DocumentoVisorDialog } from '@/components/vehiculos/documento-visor-dialog';
 import { AccionAnulacion } from '@/components/viajes/anulacion-viaje';
+import {
+    ChipRetornoVacio,
+    FONDO_RETORNO_VACIO,
+} from '@/components/viajes/chip-retorno-vacio';
 import { ClienteConRemitente } from '@/components/viajes/cliente-con-remitente';
 import { ConductorCelda } from '@/components/viajes/conductor-celda';
 import { DeleteViajeDialog } from '@/components/viajes/delete-viaje-dialog';
@@ -77,6 +81,9 @@ export function TablaViajes({
                                 colorGrupo && cn('border-l-2', colorGrupo),
                                 viaje.anulacion &&
                                     'bg-muted/40 text-muted-foreground opacity-60 hover:opacity-90',
+                                viaje.retorno_vacio &&
+                                    !viaje.anulacion &&
+                                    FONDO_RETORNO_VACIO,
                             )}
                             onClick={(evento) => {
                                 const objetivo = evento.target as HTMLElement;
@@ -111,6 +118,12 @@ export function TablaViajes({
                                     valor={viaje.numero_gr}
                                     etiqueta="N° GR"
                                 />
+                                {viaje.retorno_vacio && (
+                                    <ChipRetornoVacio
+                                        trayecto={viaje.retorno_vacio.trayecto}
+                                        className="mt-1 flex w-fit font-sans"
+                                    />
+                                )}
                             </TableCell>
                             <TableCell className="font-mono text-xs whitespace-nowrap text-marca-600 tabular-nums dark:text-marca-400">
                                 <GuiasRemitenteCelda

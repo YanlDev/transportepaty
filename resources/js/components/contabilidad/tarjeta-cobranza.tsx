@@ -3,7 +3,12 @@ import { AccionesFila } from '@/components/contabilidad/acciones-fila';
 import { CeldaGrFisica } from '@/components/contabilidad/celda-gr-fisica';
 import { DescargarGuia } from '@/components/contabilidad/descargar-guia';
 import { EstadoCobranzaBadge } from '@/components/contabilidad/estado-cobranza-badge';
+import { RetornoVacioDeLaGuia } from '@/components/contabilidad/retorno-vacio-de-la-guia';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+    BORDE_RETORNO_VACIO,
+    FONDO_RETORNO_VACIO,
+} from '@/components/viajes/chip-retorno-vacio';
 import { ClienteConRemitente } from '@/components/viajes/cliente-con-remitente';
 import { diasVencidaMayor, esFacturable } from '@/lib/cobranza';
 import { formatearFecha, formatearPlaca } from '@/lib/format';
@@ -39,6 +44,8 @@ export function TarjetaCobranza({
             className={cn(
                 'flex flex-col gap-2 rounded-xl border bg-card p-3',
                 colorGrupo && cn('border-l-2', colorGrupo),
+                viaje.retorno_vacio &&
+                    cn(FONDO_RETORNO_VACIO, BORDE_RETORNO_VACIO),
                 seleccionado && 'border-primary bg-primary/5',
             )}
         >
@@ -108,6 +115,10 @@ export function TarjetaCobranza({
                     {formatearPlaca(viaje.placa_tracto)}
                 </span>
             </p>
+
+            {viaje.retorno_vacio && (
+                <RetornoVacioDeLaGuia retorno={viaje.retorno_vacio} />
+            )}
 
             <div className="flex items-center justify-between gap-2 border-t pt-2">
                 <div className="flex min-w-0 items-center gap-2">

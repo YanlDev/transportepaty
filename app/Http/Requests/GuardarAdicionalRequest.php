@@ -56,6 +56,12 @@ class GuardarAdicionalRequest extends FormRequest
                 $ruta = $this->ruta();
                 $sentido = $this->enum('sentido', SentidoTramo::class);
 
+                if ($ruta?->cobra_retorno_vacio) {
+                    $validator->errors()->add('ruta_id', "«{$ruta->nombre}» se marca con «Regresa vacía», que también deja el cobro.");
+
+                    return;
+                }
+
                 if ($ruta !== null && $sentido !== null && ! $ruta->sirvePara($sentido)) {
                     $validator->errors()->add('ruta_id', "«{$ruta->nombre}» no es una ruta de {$sentido->label()}.");
                 }

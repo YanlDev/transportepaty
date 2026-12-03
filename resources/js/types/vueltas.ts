@@ -79,7 +79,33 @@ export type Vuelta = {
         fecha: string;
         /** Se puede quitar: el tramo todavía no tiene combustible. */
         quitable: boolean;
+        /** Es un retorno vacío que se cobra; null en un adicional cualquiera. */
+        retorno_vacio: RetornoVacioDelTicket | null;
     }[];
+    /** Los retornos vacíos que se pueden marcar; vacío si no se puede editar. */
+    opciones_retorno_vacio: OpcionRetornoVacio[];
+    /** Las paradas que nacieron de un retorno vacío que se cobra. */
+    paradas_de_retorno_vacio: number[];
+};
+
+/** Un retorno vacío que se cobra, como lo muestra su ticket. */
+export type RetornoVacioDelTicket = {
+    id: number;
+    /** «Pisco → Mina San Rafael». */
+    trayecto: string;
+    /** Cuándo se liberó la unidad vacía. */
+    fecha: string;
+    /** La GR que fue a cargar, de la que cuelga el cobro; null si aún no llega. */
+    guia: string | null;
+    /** La factura de retornos vacíos; null si falta facturar. */
+    factura: string | null;
+};
+
+export type OpcionRetornoVacio = {
+    value: string;
+    label: string;
+    descripcion: string;
+    galones: number | null;
 };
 
 /** Una ruta elegida para un tramo del ticket (su copia). */

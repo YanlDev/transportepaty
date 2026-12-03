@@ -7,6 +7,7 @@ use App\Enums\MotivoBajaGre;
 use App\Enums\TipoCarga;
 use App\Models\Concerns\RegistraHistorial;
 use App\Services\AsociadorFacturas;
+use App\Services\RetornosVacios;
 use Database\Factories\ViajeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Spatie\MediaLibrary\HasMedia;
@@ -138,6 +140,10 @@ class Viaje extends Model implements HasMedia
         // Una factura subida antes que su GR la estaba esperando: al llegar
         // la GR, se asocian solas (ver `AsociadorFacturas::alLlegarViaje()`).
         static::created(fn (Viaje $viaje) => app(AsociadorFacturas::class)->alLlegarViaje($viaje));
+
+        // Un retorno vacío de la unidad esperaba la carga que fue a buscar:
+        // se cuelga de esta GR (ver `RetornosVacios::alLlegarViaje()`).
+        static::created(fn (Viaje $viaje) => app(RetornosVacios::class)->alLlegarViaje($viaje));
     }
 
     /**
@@ -151,6 +157,41 @@ class Viaje extends Model implements HasMedia
     public function scopeConAnuladas(Builder $query): Builder
     {
         return $query->withoutGlobalScope(self::SIN_ANULADAS);
+    }
+
+    /**
+     * Los viajes que calzan con un texto suelto: la placa del tracto o de la
+     * carreta, el conductor, el cliente, el N° de GR o un extremo de la ruta.
+     * Es la misma búsqueda en las guías y en la cobranza, para que lo que se
+     * encuentra en una pantalla se encuentre igual en la otra.
+     *
+     * Queda en su propio grupo de condiciones: quien la llama puede sumarle
+     * las suyas con `orWhere` sin romper el resto de la consulta.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeBuscando(Builder $query, string $texto): Builder
+    {
+        return $query->where(function (Builder $query) use ($texto): void {
+            $query->whereLike('placa_tracto', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('placa_carreta', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('cliente', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('remitente', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('destinatario', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('conductor_nombre', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('numero_gr', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('origen', "%{$texto}%", caseSensitive: false)
+                ->orWhereLike('destino', "%{$texto}%", caseSensitive: false)
+                // El nombre del conductor viene de la GR en orden
+                // «apellidos nombres», pero se busca en cualquier
+                // orden: basta con que estén todas las palabras.
+                ->orWhere(function (Builder $query) use ($texto): void {
+                    foreach (preg_split('/\s+/', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $palabra) {
+                        $query->whereLike('conductor_nombre', "%{$palabra}%", caseSensitive: false);
+                    }
+                });
+        });
     }
 
     /**
@@ -239,6 +280,17 @@ class Viaje extends Model implements HasMedia
     public function parada(): BelongsTo
     {
         return $this->belongsTo(ParadaVuelta::class, 'parada_vuelta_id');
+    }
+
+    /**
+     * El retorno vacío que la unidad hizo para venir a cargar esta GR: se
+     * cobra aparte del flete (ver `RetornoVacio`).
+     *
+     * @return HasOne<RetornoVacio, $this>
+     */
+    public function retornoVacio(): HasOne
+    {
+        return $this->hasOne(RetornoVacio::class);
     }
 
     /**
@@ -516,6 +568,14 @@ class Viaje extends Model implements HasMedia
             'bienes_fiscalizados' => $this->bienes_fiscalizados,
             'falta_peso' => $this->faltaPeso(),
             'archivo_url' => $this->getFirstMediaUrl('archivo') ?: null,
+            // La unidad vino vacía a cargar esta GR y ese retorno se cobra
+            // aparte: la fila se pinta distinta.
+            'retorno_vacio' => $this->relationLoaded('retornoVacio') && $this->retornoVacio !== null ? [
+                'id' => $this->retornoVacio->id,
+                'trayecto' => $this->retornoVacio->trayecto(),
+                'fecha' => $this->retornoVacio->fecha->toDateString(),
+                'factura' => $this->retornoVacio->factura?->numero,
+            ] : null,
         ];
     }
 

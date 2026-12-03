@@ -56,6 +56,7 @@ class ViajeController extends Controller
                 'carreta:id,placa,iqbf',
                 'conductor:id,nombres,apellidos,iqbf',
                 'clienteDelPadron:id,alias',
+                'retornoVacio.factura:id,numero',
                 'media',
                 'anuladaPor:id,name',
             ])
