@@ -54,6 +54,11 @@ enum TipoDocumentoConductor: string
      * la evaluación, según el propio certificado. */
     case CertificadoCompetencias = 'certificado_competencias';
 
+    /** Inducción de seguridad, salud ocupacional y medio ambiente para
+     * proveedores y contratistas del Grupo Ransa. El certificado solo trae la
+     * fecha del curso: vale un año desde ese día. */
+    case InduccionRansa = 'induccion_ransa';
+
     /** Cajón para papeles sueltos: no entra en el semáforo. */
     case Otro = 'otro';
 
@@ -72,6 +77,7 @@ enum TipoDocumentoConductor: string
             self::Anexo4SanRafael => 'Anexo 4 · San Rafael',
             self::Diler => 'DILER (conducción eficaz Scania)',
             self::CertificadoCompetencias => 'Certificado de competencias',
+            self::InduccionRansa => 'Inducción SSOMA · Ransa',
             self::Otro => 'Otro',
         };
     }
@@ -94,6 +100,7 @@ enum TipoDocumentoConductor: string
             self::Anexo4SanRafael => 'A4 S. Rafael',
             self::Diler => 'DILER',
             self::CertificadoCompetencias => 'Competencias',
+            self::InduccionRansa => 'Ind. Ransa',
             self::Otro => 'Otro',
         };
     }
@@ -118,7 +125,7 @@ enum TipoDocumentoConductor: string
             self::Dni, self::LicenciaConducir, self::LicenciaEspecial => 'Identidad y licencias',
             self::Pic, self::Anexo4SanRafael, self::Anexo4Pisco, self::ManejoDefensivo => 'Accesos a mina',
             self::ExamenMedico, self::ExamenManejo, self::CertificadoCompetencias => 'Salud y evaluaciones',
-            self::Matpel, self::Diler => 'Capacitaciones',
+            self::Matpel, self::Diler, self::InduccionRansa => 'Capacitaciones',
             self::Otro => 'Otros papeles',
         };
     }
