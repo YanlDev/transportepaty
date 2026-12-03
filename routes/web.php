@@ -98,6 +98,10 @@ Route::middleware('auth')->group(function () {
     Route::get('configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
 
     Route::resource('conductores', ConductorController::class)
+    // Antes del resource: si no, `conductores/{conductor}` se queda con la ruta.
+    Route::get('conductores/reporte-documental', [ConductorController::class, 'reporteDocumental'])
+        ->name('conductores.reporte-documental');
+
         ->parameters(['conductores' => 'conductor']);
 
     // El año completo de asistencia va aparte de la ficha: son doce

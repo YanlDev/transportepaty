@@ -1,8 +1,9 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { IdCard, Pencil, Plus, Trash2, User } from 'lucide-react';
+import { Download, IdCard, Pencil, Plus, Trash2, User } from 'lucide-react';
 import conductores, {
     create,
     edit,
+    reporteDocumental,
     show,
 } from '@/actions/App/Http/Controllers/ConductorController';
 import { AccionPrincipalMovil } from '@/components/accion-principal-movil';
@@ -66,14 +67,24 @@ export default function ConductoresIndex({
                     </p>
                 </div>
 
-                {puedeCrear && (
-                    <Button asChild className="max-md:hidden">
-                        <Link href={create()}>
-                            <Plus className="size-4" />
-                            Nuevo conductor
-                        </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Enlace normal y no <Link>: es una descarga, no una
+                        visita de Inertia. */}
+                    <Button asChild variant="outline">
+                        <a href={reporteDocumental().url}>
+                            <Download className="size-4" />
+                            Descargar reporte
+                        </a>
                     </Button>
-                )}
+                    {puedeCrear && (
+                        <Button asChild className="max-md:hidden">
+                            <Link href={create()}>
+                                <Plus className="size-4" />
+                                Nuevo conductor
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             <Input

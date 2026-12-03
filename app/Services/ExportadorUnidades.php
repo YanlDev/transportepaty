@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Concerns\EscribeSemaforoEnExcel;
 use App\Enums\EstadoDocumento;
 use App\Enums\EstadoVehiculo;
 use App\Enums\SemaforoDocumental;
@@ -9,13 +10,9 @@ use App\Enums\TipoDocumento;
 use App\Enums\TipoVehiculo;
 use App\Models\Vehiculo;
 use App\Models\VehiculoDocumento;
-use Carbon\CarbonInterface;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -37,21 +34,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  */
 class ExportadorUnidades
 {
-    private const COLOR_ENCABEZADO = 'FF1F2937';
-
-    private const FILA_ENCABEZADO = 5;
-
-    /**
-     * Relleno y color de letra de cada luz, en los tonos que Excel usa para
-     * «bueno», «neutral» e «incorrecto».
-     *
-     * @var array<string, array{fondo: string, letra: string}>
-     */
-    private const COLORES = [
-        'verde' => ['fondo' => 'FFC6EFCE', 'letra' => 'FF006100'],
-        'ambar' => ['fondo' => 'FFFFEB9C', 'letra' => 'FF9C5700'],
-        'rojo' => ['fondo' => 'FFFFC7CE', 'letra' => 'FF9C0006'],
-    ];
+    use EscribeSemaforoEnExcel;
 
     /**
      * Columnas fijas de las hojas de tractos y carretas, con su ancho. Después
@@ -138,7 +121,7 @@ class ExportadorUnidades
             $conteo->get('ambar', 0),
             $conteo->get('rojo', 0),
         ));
-        $this->leyenda($hoja);
+        $this->leyenda($hoja, 'Por vencer: vence en '.VehiculoDocumento::DIAS_AVISO_VENCIMIENTO.' días o menos.');
 
         $encabezados = [
             ...array_keys($identidad),
@@ -256,7 +239,7 @@ class ExportadorUnidades
         $hoja->setCellValue('A2', $pendientes === []
             ? 'Toda la flota tiene su documentación al día.'
             : count($pendientes).' documentos vencidos, por vencer o sin cargar, del más urgente al menos urgente.');
-        $this->leyenda($hoja);
+        $this->leyenda($hoja, 'Por vencer: vence en '.VehiculoDocumento::DIAS_AVISO_VENCIMIENTO.' días o menos.');
 
         $encabezados = ['Placa', 'Situación', 'Tipo', 'Documento', 'N.° de documento', 'Vence', 'Días para vencer'];
         $this->encabezados($hoja, $encabezados);
@@ -407,91 +390,10 @@ class ExportadorUnidades
     }
 
     /**
-     * Prefijo para ordenar: primero lo rojo, después lo ámbar, al final lo verde.
-     */
-    private function urgencia(string $semaforo): string
-    {
-        return match ($semaforo) {
-            'rojo' => '0',
-            'ambar' => '1',
-            default => '2',
-        };
-    }
-
-    private function leyenda(Worksheet $hoja): void
-    {
-        $textos = [
-            'verde' => 'Vigente',
-            'ambar' => 'Por vencer',
-            'rojo' => 'Vencido o falta',
-        ];
-
-        $columna = 0;
-
-        foreach ($textos as $color => $texto) {
-            $columna++;
-            $hoja->setCellValue([$columna, 3], $texto);
-            $this->pintar($hoja, $columna, 3, $color);
-            $hoja->getStyle([$columna, 3])->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        }
-
-        $hoja->setCellValue([$columna + 1, 3], 'Por vencer: vence en '.VehiculoDocumento::DIAS_AVISO_VENCIMIENTO.' días o menos.');
-        $hoja->getStyle([$columna + 1, 3])->getFont()->setItalic(true);
-    }
-
-    /**
-     * @param  list<string>  $titulos
-     */
-    private function encabezados(Worksheet $hoja, array $titulos): void
-    {
-        $hoja->fromArray($titulos, null, 'A'.self::FILA_ENCABEZADO);
-
-        $estilo = $hoja->getStyle([1, self::FILA_ENCABEZADO, count($titulos), self::FILA_ENCABEZADO]);
-        $estilo->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
-        $estilo->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB(self::COLOR_ENCABEZADO);
-        $estilo->getAlignment()
-            ->setVertical(Alignment::VERTICAL_CENTER)
-            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
-            ->setWrapText(true);
-
-        $hoja->getRowDimension(self::FILA_ENCABEZADO)->setRowHeight(32);
-    }
-
-    private function pintar(Worksheet $hoja, int $columna, int $fila, string $color): void
-    {
-        $estilo = $hoja->getStyle([$columna, $fila]);
-        $estilo->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB(self::COLORES[$color]['fondo']);
-        $estilo->getFont()->getColor()->setARGB(self::COLORES[$color]['letra']);
-    }
-
-    /**
-     * Bordes finos en toda la tabla: con celdas de color, sin ellos las filas
-     * se funden unas con otras al imprimir.
-     */
-    private function cuadricula(Worksheet $hoja, int $ultimaColumna, int $ultimaFila): void
-    {
-        $hoja->getStyle([1, self::FILA_ENCABEZADO, $ultimaColumna, $ultimaFila])
-            ->getBorders()->getAllBorders()
-            ->setBorderStyle(Border::BORDER_THIN)
-            ->getColor()->setARGB('FFD1D5DB');
-    }
-
-    /**
      * La placa sin separadores, como la muestra el resto del sistema.
      */
     private function placa(string $placa): string
     {
         return mb_strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $placa) ?? $placa);
-    }
-
-    /**
-     * El serial de fecha que entiende Excel, contado sobre la fecha pelada.
-     * Igual que en `ExportadorCobranza`: `Date::PHPToExcel()` pasa por la zona
-     * horaria del proceso y con el huso de Lima devuelve el día anterior.
-     */
-    private function fecha(CarbonInterface $fecha): float
-    {
-        return (float) Carbon::parse('1899-12-30')
-            ->diffInDays($fecha->copy()->startOfDay(), absolute: true);
     }
 }

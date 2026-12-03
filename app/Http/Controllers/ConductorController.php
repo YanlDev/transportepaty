@@ -12,11 +12,13 @@ use App\Models\Conductor;
 use App\Models\User;
 use App\Models\Viaje;
 use App\Services\CalendarioAsistenciaService;
+use App\Services\ExportadorConductores;
 use App\Services\RelojOperativo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ConductorController extends Controller
 {
@@ -75,6 +77,24 @@ class ConductorController extends Controller
             'conductores' => $conductores,
             'filtros' => $filtros,
         ]);
+    }
+
+    /**
+     * El personal de conducción en Excel: el semáforo documental de los
+     * activos con el vencimiento de cada papel, lo que hay por atender y el
+     * padrón con los datos de todos. No depende de la búsqueda en pantalla.
+     */
+    public function reporteDocumental(ExportadorConductores $exportador): BinaryFileResponse
+    {
+        $this->authorize('viewAny', Conductor::class);
+
+        $ruta = tempnam(sys_get_temp_dir(), 'conductores');
+
+        $exportador->semaforoDocumental($ruta);
+
+        return response()
+            ->download($ruta, 'semaforo-conductores-'.RelojOperativo::hoy().'.xlsx')
+            ->deleteFileAfterSend();
     }
 
     /**
