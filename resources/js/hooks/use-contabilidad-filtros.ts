@@ -4,6 +4,13 @@ import type { FiltrosContabilidad } from '@/types/contabilidad';
 
 export function useContabilidadFiltros(filtros: FiltrosContabilidad) {
     return useFiltros(filtros, index().url, {
-        conservar: ['estados', 'monedas', 'clientes', 'meses', 'cuentas'],
+        conservar: [
+            'estados',
+            'monedas',
+            'clientes',
+            'tiposCarga',
+            'meses',
+            'cuentas',
+        ],
     });
 }

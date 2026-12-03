@@ -23,7 +23,7 @@ use Illuminate\Support\Collection;
  * decidir que los totales se suman por factura y no por fila, son reglas del
  * negocio y no de la petición.
  *
- * @phpstan-type FiltrosCobranza array{buscar: string|null, cliente: string|null, estado: string|null, mes: string|null, desde: string|null, hasta: string|null}
+ * @phpstan-type FiltrosCobranza array{buscar: string|null, cliente: string|null, estado: string|null, tipo_carga: string|null, mes: string|null, desde: string|null, hasta: string|null}
  */
 class ResumenCobranza
 {
@@ -86,10 +86,11 @@ class ResumenCobranza
                 ->where('fecha_traslado', '>=', (string) config('transpaty.facturacion.inicio_cobranza'))
                 ->orWhereHas('facturas'))
             ->when($filtros['buscar'], function ($query, string $buscar): void {
+                // Lo mismo que se busca en las guías —placa, conductor,
+                // cliente, N° de GR, ruta— más lo que solo existe acá: el
+                // número de la factura.
                 $query->where(function ($query) use ($buscar): void {
-                    $query->whereLike('numero_gr', "%{$buscar}%", caseSensitive: false)
-                        ->orWhereLike('cliente', "%{$buscar}%", caseSensitive: false)
-                        ->orWhereLike('destinatario', "%{$buscar}%", caseSensitive: false)
+                    $query->buscando($buscar)
                         ->orWhereHas('facturas', fn ($query) => $query->whereLike('numero', "%{$buscar}%", caseSensitive: false));
                 });
             })
@@ -111,6 +112,7 @@ class ResumenCobranza
                         ->where($deLaGr, $cliente)
                         ->whereDoesntHave('facturas', fn ($query) => $query->whereNotNull($deLaFactura)));
             }))
+            ->when($filtros['tipo_carga'], fn ($query, string $tipoCarga) => $query->where('tipo_carga', $tipoCarga))
             ->when($filtros['mes'], function ($query, string $mes): void {
                 // `Y-m` acotado a los días del mes en vez de `whereYear` +
                 // `whereMonth`: así el índice de `fecha_traslado` sigue

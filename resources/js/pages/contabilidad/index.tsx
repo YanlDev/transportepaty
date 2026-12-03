@@ -8,6 +8,7 @@ import {
     ListChecks,
     Lock,
     Receipt,
+    Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import cobros from '@/actions/App/Http/Controllers/CobroController';
@@ -16,6 +17,7 @@ import cuentas from '@/actions/App/Http/Controllers/CuentaBancariaController';
 import detracciones from '@/actions/App/Http/Controllers/DetraccionController';
 import { importar } from '@/actions/App/Http/Controllers/FacturaController';
 import reporte from '@/actions/App/Http/Controllers/ReporteCobranzaController';
+import retornosVacios from '@/actions/App/Http/Controllers/RetornoVacioController';
 import { BandejaPorAsociar } from '@/components/contabilidad/bandeja-por-asociar';
 import { BarraSeleccion } from '@/components/contabilidad/barra-seleccion';
 import { CierreDeMesDialog } from '@/components/contabilidad/cierre-de-mes-dialog';
@@ -28,13 +30,13 @@ import { TablaCobranza } from '@/components/contabilidad/tabla-cobranza';
 import { TarjetaCobranza } from '@/components/contabilidad/tarjeta-cobranza';
 import { EmptyState } from '@/components/empty-state';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
+import { FiltroRangoFechas } from '@/components/filtro-rango-fechas';
 import { FiltroSelect } from '@/components/filtro-select';
 import { FiltrosBarra } from '@/components/filtros-barra';
 import { ListadoResponsivo } from '@/components/listado-responsivo';
 import { BotonSubirPdf, ZonaSoltarPdf } from '@/components/subida-pdf';
 import type { DocumentoPdf } from '@/components/subida-pdf';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Paginacion } from '@/components/ui/paginacion';
 import { useContabilidadFiltros } from '@/hooks/use-contabilidad-filtros';
 import { usePermisos } from '@/hooks/use-permisos';
@@ -63,6 +65,7 @@ type Props = {
     estados: EnumOption[];
     monedas: EnumOption[];
     clientes: EnumOption[];
+    tiposCarga: EnumOption[];
     meses: EnumOption[];
     cuentas: CuentaOpcion[];
     facturasPorAsociar: FacturaPorAsociar[];
@@ -79,6 +82,15 @@ const FACTURAS: DocumentoPdf = {
     plural: 'las facturas',
 };
 
+/** Las otras pantallas de la cobranza, en el orden en que se recorren. */
+const SECCIONES = [
+    { texto: 'Resumen', icono: ChartNoAxesColumn, href: reporte.index() },
+    { texto: 'Cobros', icono: ListChecks, href: cobros.index() },
+    { texto: 'Detracciones', icono: Banknote, href: detracciones.index() },
+    { texto: 'Retornos vacíos', icono: Undo2, href: retornosVacios.index() },
+    { texto: 'Cuentas', icono: Landmark, href: cuentas.index() },
+];
+
 export default function ContabilidadIndex({
     viajes: paginador,
     filtros,
@@ -86,6 +98,7 @@ export default function ContabilidadIndex({
     estados,
     monedas,
     clientes,
+    tiposCarga,
     meses,
     cuentas: cuentasBancarias,
     facturasPorAsociar,
@@ -115,12 +128,12 @@ export default function ContabilidadIndex({
         (viaje) => viaje.facturas.length === 0 && esFacturable(viaje),
     );
 
+    // El rango cuenta como un solo filtro aunque viaje en dos fechas.
     const filtrosActivos = [
         filtros.cliente,
         filtros.estado,
-        filtros.mes,
-        filtros.desde,
-        filtros.hasta,
+        filtros.tipo_carga,
+        filtros.mes ?? filtros.desde ?? filtros.hasta,
     ].filter(Boolean).length;
 
     // Los filtros que van en el enlace de descarga: el archivo tiene que
@@ -134,97 +147,103 @@ export default function ContabilidadIndex({
         <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
             <Head title="Contabilidad" />
 
+            {/* Arriba solo lo que se hace todos los días —subir facturas,
+                registrar un cobro, bajar el Excel—. Las otras pantallas de la
+                cobranza van en su propia fila, como secciones, para que no
+                compitan con esos botones. */}
             <EncabezadoPantalla
                 titulo="Contabilidad"
                 descripcion="Qué se facturó, qué se cobró y qué falta, GR por GR."
                 icono={Receipt}
+                acciones={
+                    <>
+                        {/* Un <a> y no un <Link>: la respuesta es un archivo,
+                            y una visita de Inertia no sabe qué hacer con eso. */}
+                        <Button asChild variant="outline">
+                            <a
+                                href={contabilidad.exportar.url({
+                                    query: filtrosAplicados,
+                                })}
+                            >
+                                <Download className="size-4" />
+                                Excel
+                            </a>
+                        </Button>
+
+                        {puedeFacturar && (
+                            <RegistrarCobroDialog
+                                cuentas={cuentasDeCobro}
+                                clientes={clientesDeCobro}
+                                facturas={facturasPorCobrar}
+                                trigger={
+                                    <Button variant="outline">
+                                        <HandCoins className="size-4" />
+                                        Registrar cobro
+                                    </Button>
+                                }
+                            />
+                        )}
+
+                        {/* Las facturas se suben en PDF, con el botón o
+                            soltándolas en la pantalla: el sistema las lee y
+                            las asocia con las GR que citan. */}
+                        {puedeFacturar && (
+                            <BotonSubirPdf
+                                url={importar().url}
+                                documento={FACTURAS}
+                            />
+                        )}
+                    </>
+                }
             />
 
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <ResumenCobranza
-                    resumen={resumen}
-                    onMes={(mes) => aplicar({ mes, desde: null, hasta: null })}
-                    onSinEntidad={() => aplicar({ estado: 'sin_entidad' })}
-                />
+            <nav
+                aria-label="Secciones de contabilidad"
+                className="-mt-2 flex items-center gap-1 overflow-x-auto border-b pb-2"
+            >
+                {SECCIONES.map(({ texto, icono: Icono, href }) => (
+                    <Button
+                        key={texto}
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 text-muted-foreground hover:text-foreground"
+                    >
+                        <Link href={href} prefetch>
+                            <Icono className="size-4" />
+                            {texto}
+                        </Link>
+                    </Button>
+                ))}
 
-                <div className="flex flex-wrap gap-2">
-                    {/* Las facturas se suben en PDF, con el botón o
-                        soltándolas en la pantalla: el sistema las lee y las
-                        asocia con las GR que citan. */}
-                    {puedeFacturar && (
-                        <BotonSubirPdf
-                            url={importar().url}
-                            documento={FACTURAS}
-                        />
-                    )}
-
-                    {/* Un <a> y no un <Link>: la respuesta es un archivo, y
-                        una visita de Inertia no sabe qué hacer con eso. */}
-                    <Button asChild variant="outline">
-                        <a
-                            href={contabilidad.exportar.url({
-                                query: filtrosAplicados,
-                            })}
+                <CierreDeMesDialog
+                    meses={cierres}
+                    puedeCerrar={puede('cobranza.cerrar_mes')}
+                    trigger={
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto shrink-0 text-muted-foreground hover:text-foreground"
                         >
-                            <Download className="size-4" />
-                            Excel
-                        </a>
-                    </Button>
+                            <Lock className="size-4" />
+                            Cierre de mes
+                        </Button>
+                    }
+                />
+            </nav>
 
-                    {puedeFacturar && (
-                        <RegistrarCobroDialog
-                            cuentas={cuentasDeCobro}
-                            clientes={clientesDeCobro}
-                            facturas={facturasPorCobrar}
-                            trigger={
-                                <Button variant="outline">
-                                    <HandCoins className="size-4" />
-                                    Registrar cobro
-                                </Button>
-                            }
-                        />
-                    )}
-
-                    <Button asChild variant="outline">
-                        <Link href={reporte.index()}>
-                            <ChartNoAxesColumn className="size-4" />
-                            Resumen
-                        </Link>
-                    </Button>
-
-                    <Button asChild variant="outline">
-                        <Link href={cobros.index()}>
-                            <ListChecks className="size-4" />
-                            Cobros
-                        </Link>
-                    </Button>
-
-                    <Button asChild variant="outline">
-                        <Link href={detracciones.index()}>
-                            <Banknote className="size-4" />
-                            Detracciones
-                        </Link>
-                    </Button>
-
-                    <CierreDeMesDialog
-                        meses={cierres}
-                        puedeCerrar={puede('cobranza.cerrar_mes')}
-                        trigger={
-                            <Button variant="outline">
-                                <Lock className="size-4" />
-                                Cierre de mes
-                            </Button>
-                        }
-                    />
-
-                    <Button asChild variant="outline">
-                        <Link href={cuentas.index()}>
-                            <Landmark className="size-4" />
-                            Cuentas
-                        </Link>
-                    </Button>
-                </div>
-            </div>
+            <ResumenCobranza
+                resumen={resumen}
+                mesActivo={filtros.mes}
+                onMes={(mes) =>
+                    aplicar({
+                        mes: filtros.mes === mes ? null : mes,
+                        desde: null,
+                        hasta: null,
+                    })
+                }
+                onSinEntidad={() => aplicar({ estado: 'sin_entidad' })}
+            />
 
             {puedeFacturar && (
                 <ZonaSoltarPdf url={importar().url} documento={FACTURAS} />
@@ -239,13 +258,14 @@ export default function ContabilidadIndex({
             <FiltrosBarra
                 buscar={buscar}
                 onBuscar={setBuscar}
-                placeholder="Buscar por N° de GR, N° de factura, cliente o placa..."
+                placeholder="Buscar por placa, conductor, cliente, N° de GR o N° de factura..."
                 etiquetaBusqueda="Buscar en la cobranza"
                 activos={filtrosActivos}
                 onLimpiar={() =>
                     aplicar({
                         cliente: null,
                         estado: null,
+                        tipo_carga: null,
                         mes: null,
                         desde: null,
                         hasta: null,
@@ -266,41 +286,23 @@ export default function ContabilidadIndex({
                     etiqueta="Cliente"
                     opciones={clientes}
                 />
-                {/* El mes y el rango dicen lo mismo de dos formas, así que se
-                    excluyen: elegir uno limpia el otro en vez de intersectarse
-                    y devolver un resultado que nadie pidió. */}
                 <FiltroSelect
-                    valor={filtros.mes}
-                    onCambio={(mes) =>
-                        aplicar({ mes, desde: null, hasta: null })
-                    }
-                    todos="Todos los meses"
-                    etiqueta="Mes"
-                    opciones={meses}
+                    valor={filtros.tipo_carga}
+                    onCambio={(tipo_carga) => aplicar({ tipo_carga })}
+                    todos="Todos los tipos de carga"
+                    etiqueta="Carga"
+                    opciones={tiposCarga}
                 />
-                <Input
-                    type="date"
-                    className="h-9 w-full sm:w-auto"
-                    aria-label="Desde"
-                    value={filtros.desde ?? ''}
-                    onChange={(evento) =>
-                        aplicar({
-                            desde: evento.target.value || null,
-                            mes: null,
-                        })
-                    }
-                />
-                <Input
-                    type="date"
-                    className="h-9 w-full sm:w-auto"
-                    aria-label="Hasta"
-                    value={filtros.hasta ?? ''}
-                    onChange={(evento) =>
-                        aplicar({
-                            hasta: evento.target.value || null,
-                            mes: null,
-                        })
-                    }
+                {/* El mes y el rango dicen lo mismo de dos formas, así que
+                    viven en el mismo calendario y se excluyen: elegir uno
+                    limpia el otro en vez de intersectarse y devolver un
+                    resultado que nadie pidió. */}
+                <FiltroRangoFechas
+                    desde={filtros.desde}
+                    hasta={filtros.hasta}
+                    mes={filtros.mes}
+                    meses={meses}
+                    onCambio={aplicar}
                 />
             </FiltrosBarra>
 

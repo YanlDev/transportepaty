@@ -67,6 +67,7 @@ class ReporteGerencia
                 'buscar' => null,
                 'cliente' => null,
                 'estado' => null,
+                'tipo_carga' => null,
                 'mes' => null,
                 'desde' => $desde->toDateString(),
                 'hasta' => $hasta?->toDateString(),

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Moneda;
+use App\Enums\TipoCarga;
 use App\Models\Factura;
 use App\Models\Viaje;
 use Carbon\CarbonInterface;
@@ -764,6 +765,7 @@ class ExportadorCobranza
         $partes = array_filter([
             $filtros['cliente'] ? 'cliente '.$this->cobranza->nombreDeCliente($filtros['cliente']) : null,
             $filtros['estado'] ? 'estado «'.(collect(ResumenCobranza::opcionesDeEstado())->firstWhere('value', $filtros['estado'])['label'] ?? $filtros['estado']).'»' : null,
+            $filtros['tipo_carga'] ? 'carga '.(TipoCarga::tryFrom($filtros['tipo_carga'])?->label() ?? $filtros['tipo_carga']) : null,
             $filtros['mes'] ? 'mes '.ResumenCobranza::MESES[(int) substr($filtros['mes'], 5, 2)].' '.substr($filtros['mes'], 0, 4) : null,
             $filtros['desde'] ? 'desde '.Carbon::parse($filtros['desde'])->format('d/m/Y') : null,
             $filtros['hasta'] ? 'hasta '.Carbon::parse($filtros['hasta'])->format('d/m/Y') : null,

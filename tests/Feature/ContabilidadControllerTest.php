@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TipoCarga;
 use App\Models\Cliente;
 use App\Models\Conductor;
 use App\Models\CuentaBancaria;
@@ -277,6 +278,70 @@ it('finds a viaje by the numero of its factura', function (): void {
             ->has('viajes.data', 1)
             ->where('viajes.data.0.numero_gr', 'EG03-CONFACTURA')
         );
+});
+
+/**
+ * La cobranza se busca igual que las guías: quien viene con una placa o con
+ * el nombre del chofer tiene que encontrar el viaje sin pasar por `/viajes`
+ * a averiguar su N° de GR.
+ */
+it('finds a viaje by placa, carreta or conductor, like the guías do', function (string $buscar): void {
+    Viaje::factory()->create([
+        'numero_gr' => 'EG03-BUSCADO',
+        'placa_tracto' => 'TCK922',
+        'placa_carreta' => 'BCX988',
+        'conductor_nombre' => 'ROMERO SANCHEZ ADRIAN OSVINO',
+    ]);
+    Viaje::factory()->create([
+        'numero_gr' => 'EG03-OTRO',
+        'placa_tracto' => 'VEP793',
+        'placa_carreta' => 'BRI984',
+        'conductor_nombre' => 'MAMANI CLEMENCIA ROSENDO',
+    ]);
+
+    actingAs(actorConRol('contador'))
+        ->get(route('contabilidad.index', ['buscar' => $buscar]))
+        ->assertInertia(fn ($page) => $page
+            ->has('viajes.data', 1)
+            ->where('viajes.data.0.numero_gr', 'EG03-BUSCADO')
+        );
+})->with([
+    'placa del tracto' => 'TCK922',
+    'placa en minúsculas' => 'tck9',
+    'placa de la carreta' => 'BCX988',
+    'apellido del conductor' => 'romero',
+    'nombre y apellido en otro orden' => 'adrian romero',
+]);
+
+it('filters by tipo de carga, and narrows the totals with it', function (): void {
+    $factura = Factura::factory()->create(['fecha_pago' => null]);
+    Viaje::factory()->tipoCarga(TipoCarga::Concentrado)
+        ->hasAttached($factura, relationship: 'facturas')
+        ->create(['numero_gr' => 'EG03-CONCENTRADO']);
+    Viaje::factory()->tipoCarga(TipoCarga::Metalico)->create(['numero_gr' => 'EG03-METALICO']);
+
+    actingAs(actorConRol('contador'))
+        ->get(route('contabilidad.index', ['tipo_carga' => TipoCarga::Concentrado->value]))
+        ->assertInertia(fn ($page) => $page
+            ->where('filtros.tipo_carga', 'concentrado')
+            ->has('viajes.data', 1)
+            ->where('viajes.data.0.numero_gr', 'EG03-CONCENTRADO')
+            ->where('resumen.facturas', 1)
+        );
+
+    actingAs(actorConRol('contador'))
+        ->get(route('contabilidad.index', ['tipo_carga' => TipoCarga::Metalico->value]))
+        ->assertInertia(fn ($page) => $page
+            ->has('viajes.data', 1)
+            ->where('viajes.data.0.numero_gr', 'EG03-METALICO')
+            ->where('resumen.facturas', 0)
+        );
+});
+
+it('offers the tipos de carga of a viaje as a filter', function (): void {
+    actingAs(actorConRol('contador'))
+        ->get(route('contabilidad.index'))
+        ->assertInertia(fn ($page) => $page->where('tiposCarga', TipoCarga::opcionesDeViaje()));
 });
 
 /**

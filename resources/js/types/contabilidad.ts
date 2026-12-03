@@ -161,6 +161,7 @@ export type FiltrosContabilidad = {
     buscar: string | null;
     cliente: string | null;
     estado: string | null;
+    tipo_carga: string | null;
     /** Un mes completo, en formato `YYYY-MM`. Excluyente con `desde`/`hasta`. */
     mes: string | null;
     desde: string | null;

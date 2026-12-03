@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Moneda;
 use App\Enums\Permiso;
+use App\Enums\TipoCarga;
 use App\Http\Requests\MarcarGrFisicaRequest;
 use App\Http\Requests\MarcarNoFacturableRequest;
 use App\Models\CuentaBancaria;
@@ -84,6 +85,7 @@ class ContabilidadController extends Controller
             'estados' => fn (): array => ResumenCobranza::opcionesDeEstado(),
             'monedas' => fn (): array => Moneda::options(),
             'clientes' => fn (): array => $this->cobranza->opcionesDeCliente(),
+            'tiposCarga' => fn (): array => TipoCarga::opcionesDeViaje(),
             'meses' => fn (): array => $this->cobranza->opcionesDeMes(),
             'cuentas' => fn (): array => $this->opcionesCuentas(),
             // No dependen de los filtros: una factura sin GR no cae en ningún
@@ -174,6 +176,7 @@ class ContabilidadController extends Controller
             'buscar' => $request->string('buscar')->trim()->value(),
             'cliente' => $request->string('cliente')->trim()->value(),
             'estado' => $request->string('estado')->trim()->value(),
+            'tipo_carga' => $request->string('tipo_carga')->trim()->value(),
             'mes' => $this->mesValido($request->string('mes')->trim()->value()),
             'desde' => $request->date('desde')?->toDateString(),
             'hasta' => $request->date('hasta')?->toDateString(),

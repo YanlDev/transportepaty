@@ -366,7 +366,7 @@ it('reads a month of the management summary by the date of the trips, like the t
         );
 
     // Lo mismo que suma la tabla de Contabilidad con el mes puesto.
-    $deLaTabla = app(ResumenCobranza::class)->totales(['buscar' => null, 'cliente' => null, 'estado' => null, 'mes' => '2026-09', 'desde' => null, 'hasta' => null]);
+    $deLaTabla = app(ResumenCobranza::class)->totales(['buscar' => null, 'cliente' => null, 'estado' => null, 'tipo_carga' => null, 'mes' => '2026-09', 'desde' => null, 'hasta' => null]);
     expect($deLaTabla['montos'][0]['por_cobrar'])->toBe(1000.0);
 
     actingAs($this->contador)
