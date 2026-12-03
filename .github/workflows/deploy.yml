@@ -5,21 +5,100 @@ on:
     branches:
       - main
 
+# Un deploy a la vez: dos push seguidos a main se encolan en vez de pisarse
+# en el servidor.
+concurrency:
+  group: deploy-produccion
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /var/www/transpaty
+
 jobs:
   deploy:
-    name: Deploy to server (Contabo)
+    name: Build y deploy (Contabo)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      - name: 🚀 Deploy to server
-        uses: appleboy/ssh-action@v1.0.3
+      - uses: actions/checkout@v7
+
+      # Los assets se compilan acá, no en el VPS: el servidor es lento
+      # compilando y mientras lo hacía la app quedaba en mantenimiento. Si el
+      # build falla, el deploy termina acá y producción ni se entera.
+      - name: PHP 8.4
+        uses: shivammathur/setup-php@v2
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          timeout: 25m
-          command_timeout: 25m
-          script: |
-            cd /var/www/transpaty
-            ./deploy.sh
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+          extensions: bcmath, curl, dom, exif, fileinfo, gd, mbstring, xml, zip
+
+      - name: Caché de vendor
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: vendor-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+
+      # Wayfinder genera las rutas de TypeScript leyendo las de Laravel, así
+      # que el build necesita la app instalada con las mismas dependencias
+      # que producción (sin las de desarrollo). No hace falta .env ni base.
+      - name: Dependencias PHP
+        run: composer install --no-interaction --prefer-dist --no-dev --no-progress
+
+      - name: Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Caché de node_modules
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+
+      - name: Dependencias Node (solo si cambió package-lock.json)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Build de assets
+        run: npm run build
+        env:
+          VITE_APP_NAME: Transpaty
+
+      - name: Llave SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          cat >> ~/.ssh/config <<EOF
+          Host servidor
+            HostName $SSH_HOST
+            User $SSH_USER
+            Port 22
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking accept-new
+            ServerAliveInterval 30
+            ConnectTimeout 20
+          EOF
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+
+      # Se sube con otro nombre y se renombra al terminar: deploy.sh solo usa
+      # un build que llegó completo.
+      - name: Subir el build al servidor
+        run: |
+          subiendo="$APP_DIR/.deploy/subiendo-$GITHUB_SHA"
+          listo="$APP_DIR/.deploy/build-$GITHUB_SHA"
+          tar -C public/build -czf - . \
+            | ssh servidor "set -e; mkdir -p '$APP_DIR/.deploy'; rm -rf '$subiendo' '$listo'; mkdir '$subiendo'; tar -xzf - -C '$subiendo'; mv '$subiendo' '$listo'"
+
+      # Se trae primero el deploy.sh de este commit, así corre siempre la
+      # versión nueva del script y no la que quedó del deploy anterior.
+      - name: 🚀 Deploy en el servidor
+        run: |
+          ssh servidor "cd '$APP_DIR' && git fetch --quiet origin main && git checkout --quiet $GITHUB_SHA -- deploy.sh && ./deploy.sh $GITHUB_SHA"
