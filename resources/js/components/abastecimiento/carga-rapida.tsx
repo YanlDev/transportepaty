@@ -287,6 +287,7 @@ export function CargaRapida({
                                 inputMode="decimal"
                                 min="0"
                                 step="0.00001"
+                                name="galones"
                                 value={data.galones}
                                 onFocus={(evento) => evento.target.select()}
                                 onChange={(evento) =>
@@ -311,6 +312,7 @@ export function CargaRapida({
                                 min="0"
                                 step="0.001"
                                 placeholder="16.40"
+                                name="precio_galon"
                                 value={data.precio_galon}
                                 onChange={(evento) =>
                                     setData('precio_galon', evento.target.value)
@@ -326,6 +328,7 @@ export function CargaRapida({
                             <Input
                                 id={id}
                                 type="date"
+                                name="fecha"
                                 value={data.fecha}
                                 onChange={(evento) =>
                                     setData('fecha', evento.target.value)

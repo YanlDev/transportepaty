@@ -124,20 +124,21 @@ class CostumbreDeCarga
 
     /**
      * El valor que más veces aparece; entre empatados, el más reciente.
+     * Null solo si no hay ninguno.
      *
      * @param  list<int|string>  $valores  del más viejo al más nuevo
      */
-    private static function elMasRepetido(array $valores): int|string
+    private static function elMasRepetido(array $valores): int|string|null
     {
         $veces = array_count_values($valores);
-        $mayor = max($veces);
+        $elegido = null;
 
         foreach (array_reverse($valores) as $valor) {
-            if ($veces[$valor] === $mayor) {
-                return $valor;
+            if ($elegido === null || $veces[$valor] > $veces[$elegido]) {
+                $elegido = $valor;
             }
         }
 
-        return $valores[0];
+        return $elegido;
     }
 }

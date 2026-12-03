@@ -183,7 +183,7 @@ class DotacionVuelta
         $previsto = $vuelta->topeDe($sentido);
         $puntos = [];
 
-        $lineas = $rutas->flatMap(fn (RutaVuelta $ruta): array => $ruta->lineasDeCombustible())->all();
+        $lineas = array_values($rutas->flatMap(fn (RutaVuelta $ruta): array => $ruta->lineasDeCombustible())->all());
 
         foreach ($lineas as $linea) {
             $clave = $linea['punto_id'] ?? 'linea:'.($linea['punto'] ?? '');
