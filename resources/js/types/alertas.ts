@@ -30,7 +30,6 @@ export type ConfiguracionTipoAlerta = {
     por_whatsapp: boolean;
     roles: string[];
     usuarios: number[];
-    areas: number[];
     hora: string | null;
     /** Quiénes la reciben hoy con esta configuración. */
     destinatarios: { nombre: string; con_celular: boolean }[];
@@ -41,8 +40,6 @@ export type UsuarioAlerta = {
     nombre: string;
     con_celular: boolean;
 };
-
-export type AreaAlerta = { id: number; nombre: string; activa: boolean };
 
 /** Una alerta que salió por WhatsApp, para ver si están llegando. */
 export type EnvioAlerta = {

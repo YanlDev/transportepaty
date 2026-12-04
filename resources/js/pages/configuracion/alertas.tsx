@@ -25,7 +25,6 @@ import { formatearFechaHora } from '@/lib/format';
 import { nombreRol } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import type {
-    AreaAlerta,
     ConfiguracionTipoAlerta,
     EnvioAlerta,
     UsuarioAlerta,
@@ -35,7 +34,6 @@ type Props = {
     tipos: ConfiguracionTipoAlerta[];
     roles: string[];
     usuarios: UsuarioAlerta[];
-    areas: AreaAlerta[];
     whatsappConectado: boolean;
     envios: EnvioAlerta[];
 };
@@ -43,13 +41,12 @@ type Props = {
 /**
  * Qué alertas salen, por dónde y a quién. Cada tipo se guarda por separado:
  * prendido o no, por la campanita de la app y/o por WhatsApp, a qué roles,
- * a qué usuarios sueltos y a qué números de área.
+ * y a qué usuarios sueltos.
  */
 export default function ConfiguracionAlertas({
     tipos,
     roles,
     usuarios,
-    areas,
     whatsappConectado,
     envios,
 }: Props) {
@@ -69,7 +66,7 @@ export default function ConfiguracionAlertas({
 
             <EncabezadoPantalla
                 titulo="Alertas"
-                descripcion="Qué avisa el sistema, por dónde y a quién. Por la app llega a la campanita; por WhatsApp, al celular de cada usuario o al número de un área."
+                descripcion="Qué avisa el sistema, por dónde y a quién. Por la app llega a la campanita; por WhatsApp, al celular de cada usuario."
                 icono={BellRing}
             />
 
@@ -89,8 +86,13 @@ export default function ConfiguracionAlertas({
             {usanWhatsapp && sinCelular.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                     Sin celular cargado (no les llega por WhatsApp):{' '}
-                    {sinCelular.map((usuario) => usuario.nombre).join(', ')}. Se
-                    carga en Configuración → Usuarios.
+                    {sinCelular.map((usuario) => usuario.nombre).join(', ')}.{' '}
+                    <Link
+                        href={whatsapp.index()}
+                        className="font-medium underline"
+                    >
+                        Cargar celulares
+                    </Link>
                 </p>
             )}
 
@@ -101,7 +103,6 @@ export default function ConfiguracionAlertas({
                         tipo={tipo}
                         roles={roles}
                         usuarios={usuarios}
-                        areas={areas}
                     />
                 ))}
             </div>
@@ -117,7 +118,6 @@ type Formulario = {
     por_whatsapp: boolean;
     roles: string[];
     usuarios: number[];
-    areas: number[];
     hora: string;
 };
 
@@ -125,12 +125,10 @@ function TarjetaAlerta({
     tipo,
     roles,
     usuarios,
-    areas,
 }: {
     tipo: ConfiguracionTipoAlerta;
     roles: string[];
     usuarios: UsuarioAlerta[];
-    areas: AreaAlerta[];
 }) {
     const ids = {
         activa: useId(),
@@ -145,7 +143,6 @@ function TarjetaAlerta({
             por_whatsapp: tipo.por_whatsapp,
             roles: tipo.roles,
             usuarios: tipo.usuarios,
-            areas: tipo.areas,
             hora: tipo.hora ?? '',
         });
 
@@ -299,31 +296,6 @@ function TarjetaAlerta({
                     )}
                 </div>
             </Grupo>
-
-            {data.por_whatsapp && areas.length > 0 && (
-                <Grupo
-                    titulo="Y a estos números de área (WhatsApp)"
-                    ayuda="Los números del panel de WhatsApp. No tienen campanita: solo les llega el mensaje."
-                >
-                    <div className="flex flex-wrap gap-1.5">
-                        {areas.map((area) => (
-                            <Chip
-                                key={area.id}
-                                activo={data.areas.includes(area.id)}
-                                onClick={() =>
-                                    setData(
-                                        'areas',
-                                        alternar(data.areas, area.id),
-                                    )
-                                }
-                            >
-                                {area.nombre}
-                                {!area.activa && ' (inactiva)'}
-                            </Chip>
-                        ))}
-                    </div>
-                </Grupo>
-            )}
 
             {tipo.es_resumen && (
                 <Grupo titulo="A qué hora (Lima)">

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\TipoAlerta;
-use App\Models\AreaAviso;
 use App\Models\ConfiguracionAlerta;
 use App\Models\User;
 use App\Notifications\Alerta;
@@ -23,11 +22,6 @@ class Alertas
 {
     /** Mientras sea mayor que cero no se avisa nada (ver `sinAvisar()`). */
     private static int $silencio = 0;
-
-    public function __construct(
-        private readonly AvisosPorWhatsapp $avisos,
-        private readonly ContactoWhatsapp $contacto,
-    ) {}
 
     /**
      * Corre algo sin disparar alertas: la reconstrucción del historial pasa
@@ -83,7 +77,11 @@ class Alertas
                 ->reject(fn (User $usuario): bool => $usuario->id === $autor?->id)
                 ->when($soloA !== null, fn (Collection $usuarios) => $usuarios->whereIn('id', $soloA)->values());
 
-            $this->enviar($configuracion, $usuarios, new Alerta(
+            if ($usuarios->isEmpty()) {
+                return;
+            }
+
+            Notification::send($usuarios, new Alerta(
                 $tipo,
                 $titulo,
                 $mensaje,
@@ -137,32 +135,5 @@ class Alertas
             })
             ->orderBy('name')
             ->get();
-    }
-
-    /**
-     * @param  Collection<int, User>  $usuarios
-     */
-    private function enviar(ConfiguracionAlerta $configuracion, Collection $usuarios, Alerta $alerta): void
-    {
-        if ($usuarios->isNotEmpty()) {
-            Notification::send($usuarios, $alerta);
-        }
-
-        if (! $configuracion->por_whatsapp || ($configuracion->areas ?? []) === []) {
-            return;
-        }
-
-        // Las áreas no son usuarios: no tienen campanita, solo su número.
-        AreaAviso::query()
-            ->whereIn('id', $configuracion->areas)
-            ->where('activa', true)
-            ->get()
-            ->each(function (AreaAviso $area) use ($alerta): void {
-                $numero = $this->contacto->numeroWhatsapp($area->numero);
-
-                if ($numero !== null) {
-                    $this->avisos->encolarAlerta($alerta->tipo, $numero, $area->nombre, $alerta->textoWhatsapp(), area: $area, adjunto: $alerta->adjunto);
-                }
-            });
     }
 }

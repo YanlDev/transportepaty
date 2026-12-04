@@ -190,3 +190,46 @@ it('saves the reminder hour and which areas get it', function (): void {
 
     expect(Ajuste::valor(Ajuste::HORA_RECORDATORIO))->toBeNull();
 });
+
+it('lists the users with their phone and lets the admin load or fix it from there', function (): void {
+    Http::fake();
+    $admin = actorConRol('admin');
+    $admin->update(['name' => 'Admin Transpaty']);
+    $alfredo = actorConRol('contador');
+    $alfredo->update(['name' => 'Alfredo Rosello', 'username' => 'arrosello']);
+    $deBaja = actorConRol('visor');
+    $deBaja->forceFill(['baja_at' => now()])->save();
+
+    actingAs($admin)
+        ->get(route('whatsapp.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            // Los que ya no están en la empresa no aparecen.
+            ->has('usuarios', 2)
+            ->where('usuarios.1', ['id' => $alfredo->id, 'nombre' => 'Alfredo Rosello', 'usuario' => 'arrosello', 'roles' => ['contador'], 'celular' => null]));
+
+    actingAs($admin)
+        ->put(route('whatsapp.usuarios.celular', $alfredo), ['celular' => '987 654 321'])
+        ->assertSessionHasNoErrors();
+
+    expect($alfredo->fresh()->celular)->toBe('987654321');
+
+    // Vacío lo quita.
+    actingAs($admin)->put(route('whatsapp.usuarios.celular', $alfredo), ['celular' => ''])->assertSessionHasNoErrors();
+
+    expect($alfredo->fresh()->celular)->toBeNull();
+});
+
+it('rejects a user phone that is not a phone, and keeps the others from changing it', function (): void {
+    Http::fake();
+    $usuario = actorConRol('visor');
+
+    actingAs(actorConRol('admin'))
+        ->put(route('whatsapp.usuarios.celular', $usuario), ['celular' => '123'])
+        ->assertSessionHasErrors('celular');
+
+    actingAs(actorConRol('contador'))
+        ->put(route('whatsapp.usuarios.celular', $usuario), ['celular' => '987654321'])
+        ->assertForbidden();
+
+    expect($usuario->fresh()->celular)->toBeNull();
+});

@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Ajuste;
-use App\Models\AreaAviso;
+use App\Models\User;
+use App\Rules\CelularWhatsapp;
 use App\Services\ContactoWhatsapp;
 use App\Services\RelojOperativo;
 use App\Services\WhatsappServicio;
@@ -33,12 +34,23 @@ class WhatsappController extends Controller
             // En closure: la página lo refresca sola mientras se vincula.
             'estado' => fn (): array => $this->whatsapp->estado(),
             'codigoVinculacion' => fn (): ?string => $request->session()->get('codigo_vinculacion'),
-            'areas' => fn () => AreaAviso::query()
-                ->orderBy('orden')
-                ->orderBy('id')
-                ->get(['id', 'nombre', 'numero', 've_flete', 'activa', 'recibe_recordatorio']),
+            // A quién le puede llegar una alerta por WhatsApp: los usuarios,
+            // cada uno con su celular. A quién le llega cada una se decide
+            // en Alertas, por rol.
+            'usuarios' => fn (): array => User::query()
+                ->activos()
+                ->with('roles:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'username', 'celular'])
+                ->map(fn (User $usuario): array => [
+                    'id' => $usuario->id,
+                    'nombre' => $usuario->name,
+                    'usuario' => $usuario->username,
+                    'roles' => $usuario->roles->pluck('name')->all(),
+                    'celular' => $usuario->celular,
+                ])
+                ->all(),
             'telefonoOficina' => fn (): ?string => $this->aviso->telefonoOficina(),
-            'horaRecordatorio' => fn (): ?string => Ajuste::valor(Ajuste::HORA_RECORDATORIO),
         ]);
     }
 
@@ -85,6 +97,27 @@ class WhatsappController extends Controller
         }
 
         return back()->with('toast', ['type' => 'success', 'message' => "Mensaje de prueba enviado a {$numero}."]);
+    }
+
+    /**
+     * El celular de un usuario, para no ir hasta su ficha: por ahí le llegan
+     * las alertas de su rol. Vacío lo quita.
+     */
+    public function actualizarCelular(Request $request, User $usuario): RedirectResponse
+    {
+        $this->authorize('administrar-whatsapp');
+
+        $datos = $request->validate([
+            'celular' => ['nullable', 'string', 'max:20', new CelularWhatsapp],
+        ]);
+
+        $digitos = preg_replace('/\D/', '', (string) ($datos['celular'] ?? '')) ?? '';
+        $usuario->update(['celular' => $digitos === '' ? null : $digitos]);
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => $usuario->celular === null ? "{$usuario->name} quedó sin celular." : "Celular de {$usuario->name} actualizado.",
+        ]);
     }
 
     /** El teléfono de la oficina, que va al pie de la advertencia. */

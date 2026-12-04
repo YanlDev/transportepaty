@@ -8,12 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import {
-    AreasAviso,
-    HoraRecordatorio,
-    TelefonoOficina,
-} from '@/components/whatsapp/areas-aviso';
-import type { AreaAviso } from '@/components/whatsapp/areas-aviso';
+import { CelularesUsuarios } from '@/components/whatsapp/celulares-usuarios';
+import type { UsuarioConCelular } from '@/components/whatsapp/celulares-usuarios';
+import { TelefonoOficina } from '@/components/whatsapp/telefono-oficina';
 import { cn } from '@/lib/utils';
 
 type EstadoWhatsapp = {
@@ -27,9 +24,8 @@ type Props = {
     estado: EstadoWhatsapp;
     /** El código de 8 caracteres, si se pidió vincular por número. */
     codigoVinculacion: string | null;
-    areas: AreaAviso[];
+    usuarios: UsuarioConCelular[];
     telefonoOficina: string | null;
-    horaRecordatorio: string | null;
 };
 
 const ETIQUETAS: Record<
@@ -53,9 +49,8 @@ const ETIQUETAS: Record<
 export default function WhatsappIndex({
     estado,
     codigoVinculacion,
-    areas,
+    usuarios,
     telefonoOficina,
-    horaRecordatorio,
 }: Props) {
     // Mientras se espera que escaneen el QR o escriban el código, la página
     // se refresca sola para mostrar el QR nuevo y enterarse de cuándo quedó.
@@ -120,9 +115,7 @@ export default function WhatsappIndex({
                 {estado.estado === 'conectado' && <Conectado />}
             </section>
 
-            <AreasAviso areas={areas} />
-
-            <HoraRecordatorio hora={horaRecordatorio} />
+            <CelularesUsuarios usuarios={usuarios} />
 
             <TelefonoOficina telefono={telefonoOficina} />
         </div>

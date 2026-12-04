@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Enums\EstadoEnvio;
 use App\Enums\TipoAlerta;
 use App\Http\Requests\ActualizarConfiguracionAlertaRequest;
-use App\Models\AreaAviso;
 use App\Models\ConfiguracionAlerta;
 use App\Models\EnvioWhatsapp;
 use App\Models\User;
@@ -46,7 +45,6 @@ class ConfiguracionAlertaController extends Controller
                         'por_whatsapp' => $configuracion->por_whatsapp,
                         'roles' => $configuracion->roles ?? [],
                         'usuarios' => $configuracion->usuarios ?? [],
-                        'areas' => $configuracion->areas ?? [],
                         'hora' => $configuracion->hora,
                         // Quiénes la reciben hoy, para ver el efecto de los
                         // roles sin tener que ir a la lista de usuarios.
@@ -67,12 +65,6 @@ class ConfiguracionAlertaController extends Controller
                     'nombre' => $usuario->name,
                     'con_celular' => $usuario->celular !== null,
                 ])
-                ->all(),
-            'areas' => AreaAviso::query()
-                ->orderBy('orden')
-                ->orderBy('id')
-                ->get(['id', 'nombre', 'activa'])
-                ->map(fn (AreaAviso $area): array => ['id' => $area->id, 'nombre' => $area->nombre, 'activa' => $area->activa])
                 ->all(),
             'whatsappConectado' => fn (): bool => $whatsapp->conectado(),
             'envios' => EnvioWhatsapp::query()
@@ -105,7 +97,6 @@ class ConfiguracionAlertaController extends Controller
             'por_whatsapp' => $datos['por_whatsapp'],
             'roles' => array_values(array_unique($datos['roles'])),
             'usuarios' => array_values(array_unique(array_map('intval', $datos['usuarios']))),
-            'areas' => array_values(array_unique(array_map('intval', $datos['areas']))),
             'hora' => $tipo->esResumenDiario() ? $datos['hora'] : null,
         ]);
 

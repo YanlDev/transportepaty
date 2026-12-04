@@ -35,8 +35,6 @@ class ActualizarConfiguracionAlertaRequest extends FormRequest
             'roles.*' => ['string', Rule::in(Role::pluck('name'))],
             'usuarios' => ['present', 'array'],
             'usuarios.*' => ['integer', Rule::exists('users', 'id')],
-            'areas' => ['present', 'array'],
-            'areas.*' => ['integer', Rule::exists('areas_aviso', 'id')],
             'hora' => [Rule::requiredIf($esResumen), 'nullable', 'date_format:H:i'],
         ];
     }

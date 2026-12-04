@@ -155,10 +155,11 @@ it('also reaches people chosen one by one, and only once', function (): void {
         ->and(alertasDe($abastecimiento))->toBe(['taller_apto']);
 });
 
-it('queues WhatsApp for users with a phone and for the chosen area numbers', function (): void {
+it('queues WhatsApp for the users with a phone, and no longer for the area numbers', function (): void {
     $conCelular = actorConRol('abastecimiento');
     $conCelular->update(['celular' => '987654321']);
     $sinCelular = actorConRol('abastecimiento');
+    // Los números de área eran de antes: lo que quedó guardado ya no cuenta.
     $area = AreaAviso::factory()->create(['nombre' => 'Grifo', 'numero' => '950301883']);
     ConfiguracionAlerta::factory()->create([
         'tipo' => TipoAlerta::TallerApto,
@@ -171,19 +172,18 @@ it('queues WhatsApp for users with a phone and for the chosen area numbers', fun
 
     actingAs(actorConRol('taller'))->post(route('taller.store', $vuelta), ['resultado' => 'apto']);
 
-    $envios = EnvioWhatsapp::query()->orderBy('id')->get();
+    $envio = EnvioWhatsapp::query()->sole();
 
-    expect($envios->pluck('numero')->all())->toBe(['51987654321', '51950301883'])
-        ->and($envios->pluck('tipo')->unique()->all())->toBe([EnvioWhatsapp::TIPO_ALERTA])
-        ->and($envios->pluck('alerta')->unique()->all())->toBe(['taller_apto'])
-        ->and($envios[0]->user_id)->toBe($conCelular->id)
-        ->and($envios[1]->area_aviso_id)->toBe($area->id)
-        ->and($envios[0]->texto)->toContain('*Ticket '.$vuelta->codigo.' apto')
+    expect($envio->numero)->toBe('51987654321')
+        ->and($envio->tipo)->toBe(EnvioWhatsapp::TIPO_ALERTA)
+        ->and($envio->alerta)->toBe('taller_apto')
+        ->and($envio->user_id)->toBe($conCelular->id)
+        ->and($envio->texto)->toContain('*Ticket '.$vuelta->codigo.' apto')
         // Sin la campanita prendida, no queda en la app.
         ->and(alertasDe($conCelular))->toBe([])
         ->and(alertasDe($sinCelular))->toBe([]);
 
-    Queue::assertPushed(EnviarAvisoWhatsapp::class, 2);
+    Queue::assertPushed(EnviarAvisoWhatsapp::class, 1);
 });
 
 it('sends the alert text as it was written when the worker gets to it', function (): void {
@@ -280,7 +280,6 @@ it('lets only whoever may configure alerts see and change them', function (): vo
 
 it('saves how an alert is sent and to whom', function (): void {
     $gerente = actorConRol('gerencia');
-    $area = AreaAviso::factory()->create();
 
     actingAs(actorConRol('admin'))
         ->put(route('alertas.configuracion.update', TipoAlerta::TicketCerrado->value), [
@@ -289,7 +288,6 @@ it('saves how an alert is sent and to whom', function (): void {
             'por_whatsapp' => true,
             'roles' => ['facturacion', 'gerencia'],
             'usuarios' => [$gerente->id],
-            'areas' => [$area->id],
         ])
         ->assertSessionHasNoErrors();
 
@@ -299,7 +297,6 @@ it('saves how an alert is sent and to whom', function (): void {
         ->and($configuracion->por_whatsapp)->toBeTrue()
         ->and($configuracion->roles)->toBe(['facturacion', 'gerencia'])
         ->and($configuracion->usuarios)->toBe([$gerente->id])
-        ->and($configuracion->areas)->toBe([$area->id])
         ->and($configuracion->hora)->toBeNull();
 });
 
@@ -307,7 +304,7 @@ it('asks for the hour of a daily summary and rejects unknown roles', function ()
     actingAs(actorConRol('admin'))
         ->put(route('alertas.configuracion.update', TipoAlerta::DocumentosPorVencer->value), [
             'activa' => true, 'por_app' => true, 'por_whatsapp' => false,
-            'roles' => ['inventado'], 'usuarios' => [], 'areas' => [], 'hora' => null,
+            'roles' => ['inventado'], 'usuarios' => [], 'hora' => null,
         ])
         ->assertSessionHasErrors(['hora', 'roles.0']);
 });
@@ -544,9 +541,9 @@ it('tells supply and operations when a load is added to a ticket that already ex
         ->toContain("Ticket {$vuelta->codigo}: carga nueva (Lima → Juliaca · Ransa)");
 });
 
-it('sends the areas the new loads of the ticket by WhatsApp', function (): void {
-    $area = AreaAviso::factory()->create(['nombre' => 'Abastecimiento', 'numero' => '950301883']);
-    ConfiguracionAlerta::factory()->create(['tipo' => TipoAlerta::CargaProgramada, 'por_app' => true, 'por_whatsapp' => true, 'roles' => [], 'areas' => [$area->id]]);
+it('sends the new loads of the ticket by WhatsApp', function (): void {
+    actorConRol('abastecimiento')->update(['celular' => '950301883']);
+    ConfiguracionAlerta::factory()->create(['tipo' => TipoAlerta::CargaProgramada, 'por_app' => true, 'por_whatsapp' => true, 'roles' => ['abastecimiento']]);
     $carreta = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Carreta, 'placa' => 'BVA-997']);
     $conductor = Conductor::factory()->create(['nombres' => 'Fran Gregorio', 'apellidos' => 'Vilca Challapa']);
     $concentrado = ['sentido' => 'ida', 'zona_origen' => 'mina', 'zona_destino' => 'pisco', 'tipo_carga' => 'concentrado'];
@@ -603,4 +600,29 @@ it('starts the added load alert with the recipients of the programmed ticket ale
     $migracion->up();
 
     expect(ConfiguracionAlerta::para(TipoAlerta::CargaProgramada)->por_whatsapp)->toBeFalse();
+});
+
+it('moves the notices of the area numbers to the users who own those phones', function (): void {
+    $yovani = actorConRol('operaciones');
+    $yovani->update(['username' => 'yovanim']);
+    $angel = actorConRol('operaciones');
+    $angel->update(['celular' => '944203344']);
+    $deYovani = AreaAviso::factory()->create(['nombre' => 'Operaciones Melvin', 'numero' => '973282147', 'recibe_recordatorio' => true]);
+    $deAngel = AreaAviso::factory()->create(['nombre' => 'Operaciones Angel', 'numero' => '944203344']);
+    $deNadie = AreaAviso::factory()->create(['nombre' => 'Grifo', 'numero' => '950301883']);
+    $gerente = actorConRol('gerencia');
+    $configuracion = ConfiguracionAlerta::factory()->create([
+        'tipo' => TipoAlerta::TicketProgramado,
+        'por_whatsapp' => true,
+        'roles' => ['operaciones'],
+        'usuarios' => [$gerente->id],
+        'areas' => [$deYovani->id, $deAngel->id, $deNadie->id],
+    ]);
+
+    (require database_path('migrations/2026_12_04_230240_pasa_los_avisos_de_las_areas_a_los_usuarios.php'))->up();
+
+    expect($yovani->fresh()->celular)->toBe('973282147')
+        ->and($configuracion->fresh()->usuarios)->toBe([$gerente->id, $yovani->id, $angel->id])
+        ->and($configuracion->fresh()->areas)->toBe([])
+        ->and(AreaAviso::query()->where('activa', true)->orWhere('recibe_recordatorio', true)->count())->toBe(0);
 });
