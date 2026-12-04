@@ -137,11 +137,13 @@ class VueltaController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => "Vuelta {$vuelta->codigo} programada."]);
     }
 
-    public function update(GuardarVueltaRequest $request, Vuelta $vuelta): RedirectResponse
+    public function update(GuardarVueltaRequest $request, Vuelta $vuelta, AlertasDelTicket $alertas): RedirectResponse
     {
         $this->authorize('update', $vuelta);
 
+        $cargasAntes = $alertas->cargasDe($vuelta);
         $this->programador->actualizar($vuelta, $request->datos(), $request->user());
+        $alertas->cargasProgramadas($vuelta, $cargasAntes, $request->user());
 
         return back()->with('toast', ['type' => 'success', 'message' => "Vuelta {$vuelta->codigo} actualizada."]);
     }

@@ -18,6 +18,7 @@ enum TipoAlerta: string
     use HasLabel;
 
     case TicketProgramado = 'ticket_programado';
+    case CargaProgramada = 'carga_programada';
     case TallerApto = 'taller_apto';
     case TallerNoApto = 'taller_no_apto';
     case DespachoSinOkTaller = 'despacho_sin_ok_taller';
@@ -39,6 +40,7 @@ enum TipoAlerta: string
     {
         return match ($this) {
             self::TicketProgramado => 'Ticket programado',
+            self::CargaProgramada => 'Carga agregada a un ticket',
             self::TallerApto => 'Taller dio apto',
             self::TallerNoApto => 'Taller dio no apto',
             self::DespachoSinOkTaller => 'Combustible sin el OK de taller',
@@ -63,6 +65,7 @@ enum TipoAlerta: string
     {
         return match ($this) {
             self::TicketProgramado => 'Cuando programación crea un ticket: taller tiene que revisar la unidad.',
+            self::CargaProgramada => 'Cuando a un ticket que ya existe se le programa otra carga (el metálico, la de Ransa, la del regreso): hay que prepararle el combustible y los viáticos de ese tramo.',
             self::TallerApto => 'Cuando taller da el apto: abastecimiento ya puede cargar combustible y viáticos.',
             self::TallerNoApto => 'Cuando taller da el no apto, con el motivo y para cuándo estará lista.',
             self::DespachoSinOkTaller => 'Cuando se le autoriza el primer combustible a un ticket que taller todavía no revisó o dio por no apto.',
@@ -98,6 +101,8 @@ enum TipoAlerta: string
         return match ($this) {
             // El OK de salida lo da operaciones, que hace de taller.
             self::TicketProgramado => ['operaciones'],
+            // La carga nueva trae su combustible; operaciones sigue la unidad.
+            self::CargaProgramada => ['abastecimiento', 'operaciones'],
             self::TallerApto => ['abastecimiento'],
             self::TallerNoApto, self::DespachoSinOkTaller, self::TicketSalio => ['operaciones'],
             self::TicketCerrado, self::FacturasVencidas => ['facturacion'],

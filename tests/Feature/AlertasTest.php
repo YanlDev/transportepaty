@@ -476,3 +476,131 @@ it('does not nag about the revisión técnica of a unit too new to need one', fu
         ->and($alerta->data['mensaje'])->toContain('VEP-779 · '.TipoDocumento::Soat->label())
         ->and($alerta->data['mensaje'])->not->toContain(TipoDocumento::RevisionTecnicaCarga->label());
 });
+
+/**
+ * Lo que manda el formulario del ticket con esas paradas.
+ *
+ * @param  list<array<string, mixed>>  $paradas
+ * @return array<string, mixed>
+ */
+function ticketConParadas(int $tractoId, array $paradas): array
+{
+    return [
+        'tracto_id' => $tractoId,
+        'carreta_id' => null,
+        'conductor_id' => null,
+        'inicio' => now()->toDateString(),
+        'paradas' => $paradas,
+        'rutas' => rutasParaProgramar($paradas),
+    ];
+}
+
+it('tells supply and operations when a load is added to a ticket that already exists', function (): void {
+    $abastecimiento = actorConRol('abastecimiento');
+    $operaciones = actorConRol('operaciones');
+    $programador = actorConRol('admin');
+    $concentrado = ['sentido' => 'ida', 'zona_origen' => 'mina', 'zona_destino' => 'pisco', 'tipo_carga' => 'concentrado'];
+
+    actingAs($programador)->post(route('vueltas.store'), ticketConParadas($this->tracto->id, [$concentrado]))->assertSessionHasNoErrors();
+    $vuelta = Vuelta::query()->latest('id')->firstOrFail();
+    $concentrado['id'] = $vuelta->paradas()->sole()->id;
+    // La del ticket programado ya se leyó: acá importa lo que viene después.
+    $operaciones->notifications()->delete();
+
+    // En Pisco se sabe: metálico al Callao, y de Lima sube vacía.
+    $metalico = ['sentido' => 'ida', 'zona_origen' => 'pisco', 'zona_destino' => 'lima', 'tipo_carga' => 'metalico', 'cliente' => 'Minsur'];
+    $regreso = ['sentido' => 'regreso', 'zona_origen' => 'lima', 'zona_destino' => 'juliaca', 'tipo_carga' => 'vacio'];
+
+    actingAs($programador)
+        ->put(route('vueltas.update', $vuelta), ticketConParadas($this->tracto->id, [$concentrado, $metalico, $regreso]))
+        ->assertSessionHasNoErrors();
+
+    $alerta = $abastecimiento->fresh()->notifications->sole();
+
+    expect($alerta->data['tipo'])->toBe('carga_programada')
+        // La vacía del regreso no es una carga: no cuenta.
+        ->and($alerta->data['titulo'])->toBe("Ticket {$vuelta->codigo}: carga nueva (Pisco → Lima · Metálico)")
+        ->and($alerta->data['mensaje'])->toBe("VEP-897\nIda: Pisco → Lima · Metálico · Minsur")
+        ->and($alerta->data['url'])->toBe(route('vueltas.show', $vuelta))
+        ->and(alertasDe($operaciones))->toBe(['carga_programada'])
+        ->and(alertasDe($programador))->toBe([]);
+
+    // Guardar de nuevo, o corregir un cliente, no avisa otra vez.
+    [, $metalico['id'], $regreso['id']] = $vuelta->paradas()->pluck('id')->all();
+
+    actingAs($programador)
+        ->put(route('vueltas.update', $vuelta), ticketConParadas($this->tracto->id, [$concentrado, [...$metalico, 'cliente' => 'Minsur S.A.'], $regreso]))
+        ->assertSessionHasNoErrors();
+
+    expect(alertasDe($abastecimiento))->toBe(['carga_programada']);
+
+    // La vacía del regreso ahora lleva carga: eso sí es una carga nueva.
+    actingAs($programador)
+        ->put(route('vueltas.update', $vuelta), ticketConParadas($this->tracto->id, [$concentrado, $metalico, [...$regreso, 'tipo_carga' => 'ransa']]))
+        ->assertSessionHasNoErrors();
+
+    expect(alertasDe($abastecimiento))->toBe(['carga_programada', 'carga_programada'])
+        ->and($abastecimiento->fresh()->notifications->pluck('data.titulo'))
+        ->toContain("Ticket {$vuelta->codigo}: carga nueva (Lima → Juliaca · Ransa)");
+});
+
+it('sends the areas the new loads of the ticket by WhatsApp', function (): void {
+    $area = AreaAviso::factory()->create(['nombre' => 'Abastecimiento', 'numero' => '950301883']);
+    ConfiguracionAlerta::factory()->create(['tipo' => TipoAlerta::CargaProgramada, 'por_app' => true, 'por_whatsapp' => true, 'roles' => [], 'areas' => [$area->id]]);
+    $carreta = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Carreta, 'placa' => 'BVA-997']);
+    $conductor = Conductor::factory()->create(['nombres' => 'Fran Gregorio', 'apellidos' => 'Vilca Challapa']);
+    $concentrado = ['sentido' => 'ida', 'zona_origen' => 'mina', 'zona_destino' => 'pisco', 'tipo_carga' => 'concentrado'];
+    $formulario = fn (array $paradas): array => [...ticketConParadas($this->tracto->id, $paradas), 'carreta_id' => $carreta->id, 'conductor_id' => $conductor->id];
+
+    actingAs(actorConRol('admin'))->post(route('vueltas.store'), $formulario([$concentrado]))->assertSessionHasNoErrors();
+    $vuelta = Vuelta::query()->latest('id')->firstOrFail();
+    $concentrado['id'] = $vuelta->paradas()->sole()->id;
+
+    actingAs(actorConRol('admin'))->put(route('vueltas.update', $vuelta), $formulario([
+        $concentrado,
+        ['sentido' => 'ida', 'zona_origen' => 'pisco', 'zona_destino' => 'lima', 'tipo_carga' => 'metalico'],
+        ['sentido' => 'regreso', 'zona_origen' => 'lima', 'zona_destino' => 'juliaca', 'tipo_carga' => 'particular', 'cliente' => 'Decora Hogar'],
+    ]))->assertSessionHasNoErrors();
+
+    $envio = EnvioWhatsapp::query()->where('alerta', 'carga_programada')->sole();
+
+    expect($envio->numero)->toBe('51950301883')
+        ->and($envio->texto)->toBe(implode("\n", [
+            "📦 *Carga nueva en el ticket {$vuelta->codigo}*",
+            '',
+            '🚛 *VEP-897* + carreta BVA-997',
+            '👤 Fran Gregorio Vilca Challapa',
+            '',
+            '• Ida: Pisco → Lima · Metálico',
+            '• Vuelta: Lima → Juliaca · Particular · Decora Hogar',
+            '',
+            'Ver el ticket:',
+            route('vueltas.show', $vuelta),
+        ]));
+});
+
+it('starts the added load alert with the recipients of the programmed ticket alert', function (): void {
+    $migracion = require database_path('migrations/2026_12_04_222554_avisa_la_carga_agregada_a_un_ticket.php');
+
+    // Sin «Ticket programado» configurado, vale lo de fábrica.
+    $migracion->up();
+    expect(ConfiguracionAlerta::para(TipoAlerta::CargaProgramada)->exists)->toBeFalse()
+        ->and(ConfiguracionAlerta::para(TipoAlerta::CargaProgramada)->roles)->toBe(['abastecimiento', 'operaciones']);
+
+    $area = AreaAviso::factory()->create();
+    ConfiguracionAlerta::factory()->create(['tipo' => TipoAlerta::TicketProgramado, 'por_app' => true, 'por_whatsapp' => true, 'roles' => ['operaciones'], 'usuarios' => [], 'areas' => [$area->id]]);
+
+    $migracion->up();
+    $configuracion = ConfiguracionAlerta::para(TipoAlerta::CargaProgramada);
+
+    expect($configuracion->exists)->toBeTrue()
+        ->and($configuracion->por_whatsapp)->toBeTrue()
+        ->and($configuracion->roles)->toBe(['operaciones'])
+        ->and($configuracion->areas)->toBe([$area->id]);
+
+    // Lo que ya se ajustó desde el panel no se pisa.
+    $configuracion->update(['por_whatsapp' => false]);
+    $migracion->up();
+
+    expect(ConfiguracionAlerta::para(TipoAlerta::CargaProgramada)->por_whatsapp)->toBeFalse();
+});
