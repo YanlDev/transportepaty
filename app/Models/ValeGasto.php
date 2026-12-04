@@ -35,6 +35,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string $motivo Para qué.
  * @property string $monto En soles.
  * @property string $beneficiario A quién se le paga.
+ * @property int|null $proveedor_id El proveedor que factura, si se dio su RUC.
  * @property int|null $solicitado_por
  * @property int|null $aprobado_por
  * @property Carbon|null $aprobado_at
@@ -46,6 +47,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string|null $motivo_anulacion
  * @property Carbon|null $created_at
  * @property-read CategoriaGasto $categoria
+ * @property-read Proveedor|null $proveedor
  * @property-read Collection<int, Vehiculo> $vehiculos Las unidades del gasto; vacío si no es de una unidad.
  * @property-read Collection<int, Conductor> $conductores Los conductores del gasto.
  * @property-read User|null $solicitante
@@ -53,7 +55,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property-read User|null $rechazadoPor
  */
 #[Fillable([
-    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario',
+    'estado', 'area', 'categoria_gasto_id', 'concepto', 'motivo', 'monto', 'beneficiario', 'proveedor_id',
     'solicitado_por', 'aprobado_por', 'aprobado_at', 'rechazado_por', 'rechazado_at', 'motivo_rechazo',
     'anulado_at', 'anulado_por', 'motivo_anulacion',
     'fecha_pago', 'medio_pago', 'numero_operacion', 'pagado_at', 'pagado_por',
@@ -109,6 +111,17 @@ class ValeGasto extends Model implements HasMedia
     public function pagadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'pagado_por');
+    }
+
+    /**
+     * El proveedor al que se le paga, cuando se dio su RUC. Sin él, el vale
+     * solo dice a quién con `beneficiario`.
+     *
+     * @return BelongsTo<Proveedor, $this>
+     */
+    public function proveedor(): BelongsTo
+    {
+        return $this->belongsTo(Proveedor::class);
     }
 
     /**

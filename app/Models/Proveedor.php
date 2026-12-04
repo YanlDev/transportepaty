@@ -54,6 +54,28 @@ class Proveedor extends Model
     }
 
     /**
+     * Los pedidos de compra que se le hicieron: de ahí sale cuánto se le
+     * compró y cuánto se le debe.
+     *
+     * @return HasMany<ValeCompra, $this>
+     */
+    public function pedidos(): HasMany
+    {
+        return $this->hasMany(ValeCompra::class);
+    }
+
+    /**
+     * Los vales de gasto que se le pagaron: lo que se le compra sin pasar
+     * por el almacén.
+     *
+     * @return HasMany<ValeGasto, $this>
+     */
+    public function gastos(): HasMany
+    {
+        return $this->hasMany(ValeGasto::class);
+    }
+
+    /**
      * El nombre con que se lo reconoce: el comercial si tiene.
      */
     public function nombre(): string

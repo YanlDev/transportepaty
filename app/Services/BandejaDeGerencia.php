@@ -103,7 +103,7 @@ class BandejaDeGerencia
                 'titulo' => $vale['proveedor'],
                 'detalle' => $vale['forma_pago'].($vale['vence_el'] === null ? '' : ' · vence '.date('d/m/Y', strtotime($vale['vence_el']))),
                 'monto' => $vale['simbolo'].' '.number_format($vale['por_pagar'], 2),
-                'pidio' => null,
+                'pidio' => $vale['pidio'],
                 'fecha' => $vale['vence_el'],
                 'urgente' => $vale['vencido'],
                 'url' => route('almacen.compras.show', $vale['id']),

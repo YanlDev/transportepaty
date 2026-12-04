@@ -60,3 +60,14 @@ it('shows the head of operaciones only the emergencies it may approve', function
             ->where('porAprobar.0.urgente', true)
             ->has('porPagar', 0));
 });
+
+it('tells who asked for an approved purchase that is still to be paid', function (): void {
+    $pedido = ValeCompra::factory()->create(['estado' => EstadoValeCompra::Aprobado, 'aprobado_at' => now(), 'total' => 995]);
+
+    actingAs(actorConRol('gerencia'))
+        ->get(route('aprobaciones.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('porPagar', 1)
+            ->where('porPagar.0.numero', $pedido->numero())
+            ->where('porPagar.0.pidio', $pedido->solicitante->name));
+});

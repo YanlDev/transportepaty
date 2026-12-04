@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import type { Proveedor } from '@/types/almacen';
+import type { DatosDeProveedor } from '@/types/almacen';
 
 /** Lo que responde la consulta de un RUC en SUNAT. */
 type RespuestaSunat = {
@@ -47,7 +47,7 @@ export function ProveedorDialog({
     trigger,
     onCreado,
 }: {
-    proveedor?: Proveedor;
+    proveedor?: DatosDeProveedor;
     trigger?: React.ReactNode;
     /** Recibe el id del proveedor recién creado: la compra lo deja elegido. */
     onCreado?: (id: number) => void;

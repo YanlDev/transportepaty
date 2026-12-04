@@ -3,6 +3,8 @@
  * llegan en null para quien no tiene `almacen.ver_costos`.
  */
 
+import type { MontosDeProveedor } from '@/types/egresos';
+
 export type Opcion = { id: number; nombre: string };
 
 export type ArticuloStock = {
@@ -124,7 +126,22 @@ export type Proveedor = {
     comprado: number | null;
     comprado_usd: number | null;
     ultima_compra: string | null;
+    /**
+     * Lo que se le pidió por pedidos de compra y vales de gasto aprobados;
+     * null si la persona no ve ni unos ni otros.
+     */
+    pedidos?: {
+        documentos: number;
+        ultimo: string | null;
+        montos: MontosDeProveedor[];
+    } | null;
 };
+
+/** Los datos de un proveedor, sin sus cifras: lo que se edita. */
+export type DatosDeProveedor = Omit<
+    Proveedor,
+    'compras' | 'comprado' | 'comprado_usd' | 'ultima_compra' | 'pedidos'
+>;
 
 export type ProveedorElegible = {
     id: number;

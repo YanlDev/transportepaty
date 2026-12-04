@@ -652,7 +652,7 @@ class ValeCompraController extends Controller
     /**
      * Los pedidos aprobados con saldo por pagar, del que vence primero.
      *
-     * @return list<array{id: int, numero: string, proveedor: string, simbolo: string, total: float, por_pagar: float, forma_pago: string, vence_el: string|null, vencido: bool}>
+     * @return list<array{id: int, numero: string, proveedor: string, pidio: string|null, simbolo: string, total: float, por_pagar: float, forma_pago: string, vence_el: string|null, vencido: bool}>
      */
     public static function porPagar(): array
     {
@@ -661,7 +661,7 @@ class ValeCompraController extends Controller
         return ValeCompra::query()
             ->vigentes()
             ->where('estado', EstadoValeCompra::Aprobado)
-            ->with('proveedor')
+            ->with(['proveedor', 'solicitante:id,name'])
             ->orderBy('id')
             ->get()
             ->filter(fn (ValeCompra $vale): bool => $vale->tienePagoPendiente())
@@ -669,6 +669,7 @@ class ValeCompraController extends Controller
                 'id' => $vale->id,
                 'numero' => $vale->numero(),
                 'proveedor' => $vale->proveedor->nombre(),
+                'pidio' => $vale->solicitante?->name,
                 'simbolo' => $vale->moneda->simbolo(),
                 'total' => (float) $vale->total,
                 'por_pagar' => $vale->porPagar(),

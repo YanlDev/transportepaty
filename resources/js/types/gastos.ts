@@ -26,6 +26,8 @@ export type ValeGastoCabecera = {
     concepto: string;
     monto: number;
     beneficiario: string;
+    /** Quien factura, si el vale lleva su RUC: con él suma al historial del proveedor. */
+    proveedor: { id: number; nombre: string; ruc: string | null } | null;
     /** «Tracto VEP-897», «Carreta BCX-988», «Conductor Juan Pérez»; vacío si es general del área. */
     destinos: string[];
     solicitado_por: string | null;

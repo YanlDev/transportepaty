@@ -1,6 +1,7 @@
-import { Head, setLayoutProps, useForm } from '@inertiajs/react';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/react';
 import { Check, Download, HandCoins, Paperclip, Wallet } from 'lucide-react';
 import { useState } from 'react';
+import { show as fichaDeProveedor } from '@/actions/App/Http/Controllers/Almacen/ProveedorController';
 import gastos, {
     anular,
     aprobar,
@@ -10,6 +11,7 @@ import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { Dato } from '@/components/almacen/dato';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { PagarValeDialog } from '@/components/gastos/pagar-vale-dialog';
+import { PonerProveedorDialog } from '@/components/gastos/poner-proveedor-dialog';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -25,7 +27,13 @@ import type { ValeGastoDetalle } from '@/types/gastos';
 
 type Props = {
     vale: ValeGastoDetalle;
-    puede: { aprobar: boolean; pagar: boolean; anular: boolean };
+    puede: {
+        aprobar: boolean;
+        pagar: boolean;
+        anular: boolean;
+        ponerProveedor: boolean;
+        verProveedor: boolean;
+    };
     medios: EnumOption[];
     hoy: string;
     maximoKb: number;
@@ -43,6 +51,7 @@ export default function GastoShow({
     maximoKb,
 }: Props) {
     const [pagando, setPagando] = useState(false);
+    const [poniendoRuc, setPoniendoRuc] = useState(false);
     setLayoutProps({
         breadcrumbs: [
             { title: 'Vales de gasto', href: gastos.index().url },
@@ -205,7 +214,39 @@ export default function GastoShow({
                             {formatearSoles(vale.monto)}
                         </span>
                     </Dato>
-                    <Dato titulo="Se le paga a">{vale.beneficiario}</Dato>
+                    <Dato titulo="Se le paga a">
+                        {vale.beneficiario}
+                        {vale.proveedor && (
+                            <span className="block text-xs text-muted-foreground">
+                                {vale.proveedor.ruc &&
+                                    `RUC ${vale.proveedor.ruc} · `}
+                                {puede.verProveedor ? (
+                                    <Link
+                                        href={
+                                            fichaDeProveedor(vale.proveedor.id)
+                                                .url
+                                        }
+                                        className="text-primary underline-offset-4 hover:underline"
+                                    >
+                                        {vale.proveedor.nombre}
+                                    </Link>
+                                ) : (
+                                    vale.proveedor.nombre
+                                )}
+                            </span>
+                        )}
+                        {puede.ponerProveedor && (
+                            <button
+                                type="button"
+                                onClick={() => setPoniendoRuc(true)}
+                                className="block text-xs text-primary underline-offset-4 hover:underline"
+                            >
+                                {vale.proveedor
+                                    ? 'Cambiar el RUC'
+                                    : 'Poner el RUC de quien factura'}
+                            </button>
+                        )}
+                    </Dato>
                     <Dato titulo="Para">
                         {vale.destinos.length === 0
                             ? 'Gasto general del área'
@@ -262,6 +303,14 @@ export default function GastoShow({
                     )}
                 </dl>
             </section>
+
+            {puede.ponerProveedor && (
+                <PonerProveedorDialog
+                    open={poniendoRuc}
+                    onOpenChange={setPoniendoRuc}
+                    vale={vale}
+                />
+            )}
 
             {puede.pagar && (
                 <PagarValeDialog

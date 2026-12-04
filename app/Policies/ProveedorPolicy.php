@@ -13,6 +13,11 @@ class ProveedorPolicy
         return $user->checkPermissionTo(Permiso::AlmacenVer);
     }
 
+    public function view(User $user, Proveedor $proveedor): bool
+    {
+        return $user->checkPermissionTo(Permiso::AlmacenVer);
+    }
+
     /**
      * Lo registra quien mantiene el catálogo, y también quien pide una
      * compra: el pedido tiene que nombrar a su proveedor, aunque sea nuevo.

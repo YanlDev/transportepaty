@@ -68,6 +68,21 @@ class ValeGastoPolicy
     }
 
     /**
+     * Decir (o corregir) a qué proveedor se le paga: quien lo pidió o quien
+     * aprueba, mientras el vale siga en pie. El RUC de quien factura muchas
+     * veces recién se sabe al pagar.
+     */
+    public function ponerProveedor(User $user, ValeGasto $vale): bool
+    {
+        if ($vale->estaAnulado() || $vale->estado === EstadoValeCompra::Rechazado) {
+            return false;
+        }
+
+        return $user->checkPermissionTo(Permiso::GastosAprobar)
+            || ($vale->solicitado_por === $user->id && $user->checkPermissionTo(Permiso::GastosSolicitar));
+    }
+
+    /**
      * Quien ve los vales de todas las áreas, no solo los propios.
      */
     public function veTodos(User $user): bool

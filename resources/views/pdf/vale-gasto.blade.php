@@ -72,7 +72,7 @@
             </td>
             <td>
                 <p class="rotulo">Se le paga a</p>
-                <p class="valor">{{ $vale->beneficiario }}</p>
+                <p class="valor">{{ $vale->beneficiario }}@if ($vale->proveedor?->ruc) · RUC {{ $vale->proveedor->ruc }}@endif</p>
             </td>
         </tr>
         <tr>

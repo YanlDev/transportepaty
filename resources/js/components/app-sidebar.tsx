@@ -12,6 +12,7 @@ import {
     LayoutGrid,
     ChartNoAxesColumn,
     Receipt,
+    ReceiptText,
     Route,
     Settings,
     Truck,
@@ -23,6 +24,7 @@ import almacen from '@/actions/App/Http/Controllers/Almacen/AlmacenController';
 import aprobaciones from '@/actions/App/Http/Controllers/AprobacionesController';
 import asistencia from '@/actions/App/Http/Controllers/AsistenciaController';
 import clientes from '@/actions/App/Http/Controllers/ClienteController';
+import comprasGastos from '@/actions/App/Http/Controllers/ComprasYGastosController';
 import conductores from '@/actions/App/Http/Controllers/ConductorController';
 import configuracion from '@/actions/App/Http/Controllers/ConfiguracionController';
 import contabilidad from '@/actions/App/Http/Controllers/ContabilidadController';
@@ -179,9 +181,16 @@ const resumenCobranzaNavItem: NavItem = {
 
 /** La bandeja de gerencia: compras y vales de gasto por aprobar o pagar. */
 const aprobacionesNavItem: NavItem = {
-    title: 'Por aprobar',
+    title: 'Por aprobar y pagar',
     href: aprobaciones.index(),
     icon: ClipboardCheck,
+};
+
+/** Todo lo pedido, resuelto o no: pedidos de compra y vales de gasto. */
+const comprasGastosNavItem: NavItem = {
+    title: 'Compras y gastos',
+    href: comprasGastos.index(),
+    icon: ReceiptText,
 };
 
 /** Lo que cada área pide para gastar fuera del almacén. */
@@ -303,6 +312,13 @@ export function AppSidebar() {
                       badge: pendientesMenu.aprobaciones,
                   },
               ]
+            : []),
+        // El registro es de quien lleva la plata: ve los vales de todas
+        // las áreas o paga a los proveedores.
+        ...(puede('gastos.ver') ||
+        puede('gastos.aprobar') ||
+        puede('compras.pagar')
+            ? [comprasGastosNavItem]
             : []),
         ...(puede('cobranza.ver')
             ? [resumenCobranzaNavItem, contabilidadNavItem]

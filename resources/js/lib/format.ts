@@ -39,6 +39,16 @@ export function formatearSoles(monto: number | null | undefined): string {
 }
 
 /**
+ * Un monto con el símbolo de su moneda, que no siempre es el sol: `$ 228.87`.
+ */
+export function formatearMonto(simbolo: string, monto: number): string {
+    return `${simbolo} ${monto.toLocaleString(LOCALE, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+/**
  * Formats an ISO datetime string as `dd/mm/yyyy hh:mm`.
  */
 export function formatearFechaHora(fecha: string): string {

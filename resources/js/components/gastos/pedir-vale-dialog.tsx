@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { store } from '@/actions/App/Http/Controllers/ValeGastoController';
 import { CampoArchivo } from '@/components/campo-archivo';
+import { CampoRuc } from '@/components/gastos/campo-ruc';
 import { SelectorMultiple } from '@/components/selector-multiple';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,6 +36,7 @@ type FormData = {
     motivo: string;
     monto: string;
     beneficiario: string;
+    ruc: string;
     vehiculos: number[];
     conductores: number[];
     sustento: File[];
@@ -71,11 +73,25 @@ export function PedirValeDialog({
             motivo: '',
             monto: '',
             beneficiario: '',
+            ruc: '',
             vehiculos: [],
             conductores: [],
             sustento: [],
         });
     const [preparando, setPreparando] = useState(false);
+    // El nombre que puso el RUC: si la persona escribió otro, no se pisa.
+    const [nombreDelRuc, setNombreDelRuc] = useState('');
+    const ponerNombreDelRuc = (razonSocial: string) => {
+        setData((actual) => ({
+            ...actual,
+            beneficiario:
+                actual.beneficiario.trim() === '' ||
+                actual.beneficiario === nombreDelRuc
+                    ? razonSocial
+                    : actual.beneficiario,
+        }));
+        setNombreDelRuc(razonSocial);
+    };
     const errores = errors as Record<string, string | undefined>;
     const tractos = vehiculos.filter((vehiculo) => vehiculo.tipo === 'tracto');
     const carretas = vehiculos.filter(
@@ -195,6 +211,21 @@ export function PedirValeDialog({
                                     setData('motivo', e.target.value)
                                 }
                                 placeholder="Por qué hace falta el gasto"
+                            />
+                        )}
+                    </Field>
+
+                    <Field
+                        label="RUC de quien factura (opcional)"
+                        error={errors.ruc}
+                        ayuda="Si te van a dar factura, ponlo: trae el nombre de SUNAT y el gasto queda en el historial del proveedor."
+                    >
+                        {(id) => (
+                            <CampoRuc
+                                id={id}
+                                valor={data.ruc}
+                                onCambio={(ruc) => setData('ruc', ruc)}
+                                onEncontrado={ponerNombreDelRuc}
                             />
                         )}
                     </Field>

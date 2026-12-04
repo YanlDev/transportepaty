@@ -55,6 +55,22 @@ type Props = {
 };
 
 /**
+ * Para qué es el vale, en una línea: con muchas unidades muestra las dos
+ * primeras y cuántas más; la lista entera está en el vale.
+ */
+function resumirDestinos(destinos: string[]): string {
+    if (destinos.length === 0) {
+        return 'General';
+    }
+
+    if (destinos.length <= 2) {
+        return destinos.join(', ');
+    }
+
+    return `${destinos.slice(0, 2).join(', ')} y ${destinos.length - 2} más`;
+}
+
+/**
  * Los vales de gasto: lo que cada área pide para gastar fuera del almacén.
  * Quien pide ve los suyos; gerencia, los de todos.
  */
@@ -232,10 +248,15 @@ export default function GastosIndex({
                                         <TableCell className="max-w-72 truncate">
                                             {vale.concepto}
                                         </TableCell>
-                                        <TableCell className="whitespace-nowrap">
-                                            {vale.destinos.length === 0
-                                                ? 'General'
-                                                : vale.destinos.join(', ')}
+                                        <TableCell
+                                            className="whitespace-nowrap"
+                                            title={
+                                                vale.destinos.length > 2
+                                                    ? vale.destinos.join(', ')
+                                                    : undefined
+                                            }
+                                        >
+                                            {resumirDestinos(vale.destinos)}
                                         </TableCell>
                                         <TableCell>
                                             {vale.solicitado_por ?? '—'}

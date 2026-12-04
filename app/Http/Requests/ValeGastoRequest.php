@@ -19,6 +19,13 @@ class ValeGastoRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'ruc' => $this->filled('ruc') ? preg_replace('/\D/', '', (string) $this->input('ruc')) : null,
+        ]);
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -31,6 +38,9 @@ class ValeGastoRequest extends FormRequest
             'motivo' => ['required', 'string', 'min:5', 'max:1000'],
             'monto' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'beneficiario' => ['required', 'string', 'min:3', 'max:255'],
+            // El RUC de quien factura, si lo tiene: con él el gasto queda en
+            // el historial del proveedor.
+            'ruc' => ['nullable', 'digits:11'],
             // Para qué es: las unidades (tractos y carretas) y los conductores
             // que hagan falta, o nada si es un gasto general del área.
             'vehiculos' => ['nullable', 'array', 'max:30'],
@@ -55,6 +65,7 @@ class ValeGastoRequest extends FormRequest
             'monto.required' => 'Pon cuánto se va a gastar.',
             'monto.gt' => 'El monto tiene que ser mayor a cero.',
             'beneficiario.required' => 'Di a quién se le va a pagar.',
+            'ruc.digits' => 'El RUC tiene 11 dígitos.',
             'sustento.max' => 'Hasta :max archivos de sustento por vale.',
             'sustento.*.mimetypes' => 'El sustento tiene que ser un PDF o una foto (JPG, PNG, WEBP o HEIC).',
         ];

@@ -20,6 +20,7 @@ use App\Http\Controllers\CategoriaGastoController;
 use App\Http\Controllers\CierreDeMesController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\CobroController;
+use App\Http\Controllers\ComprasYGastosController;
 use App\Http\Controllers\ConciliacionCombustibleController;
 use App\Http\Controllers\ConductorController;
 use App\Http\Controllers\ConductorDocumentoController;
@@ -441,16 +442,23 @@ Route::middleware('auth')->group(function () {
     // La bandeja de gerencia: compras y vales de gasto por aprobar o pagar.
     Route::get('aprobaciones', [AprobacionesController::class, 'index'])->name('aprobaciones.index');
 
+    // El registro de compras y gastos: todo lo pedido, con lo pagado y lo
+    // que se debe. La ruta fija (`exportar`) va primero.
+    Route::get('compras-y-gastos/exportar', [ComprasYGastosController::class, 'exportar'])->name('compras-gastos.exportar');
+    Route::get('compras-y-gastos', [ComprasYGastosController::class, 'index'])->name('compras-gastos.index');
+
     Route::prefix('gastos')->name('gastos.')->group(function () {
         Route::get('/', [ValeGastoController::class, 'index'])->name('index');
         Route::post('/', [ValeGastoController::class, 'store'])->name('store');
         Route::post('categorias', [CategoriaGastoController::class, 'store'])->name('categorias.store');
         Route::put('categorias/{categoria}', [CategoriaGastoController::class, 'update'])->name('categorias.update');
+        Route::get('ruc/{ruc}', [ValeGastoController::class, 'consultarRuc'])->middleware('throttle:30,1')->name('ruc');
         Route::get('{vale}', [ValeGastoController::class, 'show'])->name('show');
         Route::post('{vale}/aprobar', [ValeGastoController::class, 'aprobar'])->name('aprobar');
         Route::post('{vale}/rechazar', [ValeGastoController::class, 'rechazar'])->name('rechazar');
         Route::post('{vale}/anular', [ValeGastoController::class, 'anular'])->name('anular');
         Route::post('{vale}/pagar', [ValeGastoController::class, 'pagar'])->name('pagar');
+        Route::post('{vale}/proveedor', [ValeGastoController::class, 'ponerProveedor'])->name('proveedor');
         Route::get('{vale}/pdf', [ValeGastoController::class, 'pdf'])->name('pdf');
         Route::get('{vale}/archivos/{archivo}', [ValeGastoController::class, 'archivo'])->name('archivo');
     });
@@ -482,6 +490,7 @@ Route::middleware('auth')->group(function () {
         Route::get('proveedores', [ProveedorController::class, 'index'])->name('proveedores.index');
         Route::get('proveedores/sunat/{ruc}', [ProveedorController::class, 'consultarRuc'])->middleware('throttle:30,1')->name('proveedores.sunat');
         Route::post('proveedores', [ProveedorController::class, 'store'])->name('proveedores.store');
+        Route::get('proveedores/{proveedor}', [ProveedorController::class, 'show'])->name('proveedores.show');
         Route::put('proveedores/{proveedor}', [ProveedorController::class, 'update'])->name('proveedores.update');
 
         Route::get('ingresos', [IngresoAlmacenController::class, 'index'])->name('ingresos.index');

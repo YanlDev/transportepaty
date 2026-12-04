@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, ReceiptText } from 'lucide-react';
+import comprasGastos from '@/actions/App/Http/Controllers/ComprasYGastosController';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -165,12 +166,21 @@ export default function Aprobaciones({ porAprobar, porPagar }: Props) {
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-            <Head title="Por aprobar" />
+            <Head title="Por aprobar y pagar" />
 
             <EncabezadoPantalla
-                titulo="Por aprobar"
+                titulo="Por aprobar y pagar"
                 descripcion="Los pedidos de compra y los vales de gasto que esperan a gerencia, y lo aprobado que falta pagar."
                 icono={ClipboardCheck}
+                acciones={
+                    // Lo ya resuelto no está acá: queda en el registro.
+                    <Button variant="outline" asChild>
+                        <Link href={comprasGastos.index()}>
+                            <ReceiptText />
+                            Ver todo lo pedido
+                        </Link>
+                    </Button>
+                }
             />
 
             {bandeja(
@@ -190,5 +200,5 @@ export default function Aprobaciones({ porAprobar, porPagar }: Props) {
 }
 
 Aprobaciones.layout = {
-    breadcrumbs: [{ title: 'Por aprobar', href: aprobaciones().url }],
+    breadcrumbs: [{ title: 'Por aprobar y pagar', href: aprobaciones().url }],
 };

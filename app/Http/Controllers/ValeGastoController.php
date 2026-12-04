@@ -8,6 +8,7 @@ use App\Enums\MedioPago;
 use App\Enums\Permiso;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\PagarValeGastoRequest;
+use App\Http\Requests\PonerProveedorAlValeRequest;
 use App\Http\Requests\ValeGastoRequest;
 use App\Models\CategoriaGasto;
 use App\Models\Conductor;
@@ -17,8 +18,10 @@ use App\Models\Vehiculo;
 use App\Policies\ValeGastoPolicy;
 use App\Services\AlertasDeGastos;
 use App\Services\FileUploadService;
+use App\Services\PadronDeProveedores;
 use App\Services\PdfDelValeDeGasto;
 use App\Services\RelojOperativo;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -39,6 +42,7 @@ class ValeGastoController extends Controller
         private readonly FileUploadService $subidas,
         private readonly AlertasDeGastos $alertas,
         private readonly ValeGastoPolicy $policy,
+        private readonly PadronDeProveedores $padron,
     ) {}
 
     public function index(Request $request): Response
@@ -56,7 +60,7 @@ class ValeGastoController extends Controller
         $propios = fn ($query) => $query->when(! $veTodos, fn ($query) => $query->where('solicitado_por', $usuario->id));
 
         $vales = ValeGasto::query()
-            ->with(['categoria:id,nombre', 'solicitante:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos'])
+            ->with(['categoria:id,nombre', 'proveedor:id,ruc,razon_social,nombre_comercial', 'solicitante:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos'])
             ->tap($propios)
             ->when($estado !== null, fn ($query) => $query->vigentes()->where('estado', $estado))
             ->when($area !== null, fn ($query) => $query->where('area', $area))
@@ -106,7 +110,11 @@ class ValeGastoController extends Controller
         $usuario = $request->user();
         $datos = $request->validated();
 
-        $vale = DB::transaction(function () use ($request, $usuario, $datos): ValeGasto {
+        // Con RUC, el gasto queda a nombre de su proveedor: el del padrón
+        // o, si es nuevo, el que se registra con lo que dice SUNAT.
+        $proveedor = isset($datos['ruc']) ? $this->padron->conRuc($datos['ruc']) : null;
+
+        $vale = DB::transaction(function () use ($request, $usuario, $datos, $proveedor): ValeGasto {
             $loAprueba = $usuario->checkPermissionTo(Permiso::GastosAprobar);
 
             $vale = ValeGasto::create([
@@ -119,6 +127,7 @@ class ValeGastoController extends Controller
                 'motivo' => $datos['motivo'],
                 'monto' => $datos['monto'],
                 'beneficiario' => $datos['beneficiario'],
+                'proveedor_id' => $proveedor?->id,
                 'solicitado_por' => $usuario->id,
             ]);
 
@@ -148,7 +157,7 @@ class ValeGastoController extends Controller
     {
         $this->authorize('view', $vale);
 
-        $vale->load(['categoria:id,nombre', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'pagadoPor:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'media']);
+        $vale->load(['categoria:id,nombre', 'proveedor:id,ruc,razon_social,nombre_comercial', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'pagadoPor:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'media']);
 
         $usuario = $request->user();
 
@@ -184,6 +193,9 @@ class ValeGastoController extends Controller
             'puede' => [
                 'aprobar' => $usuario?->can('aprobar', $vale) ?? false,
                 'pagar' => $usuario?->can('pagar', $vale) ?? false,
+                'ponerProveedor' => $usuario?->can('ponerProveedor', $vale) ?? false,
+                // La ficha del proveedor es del almacén: el enlace, solo a quien entra.
+                'verProveedor' => $vale->proveedor !== null && ($usuario?->can('view', $vale->proveedor) ?? false),
                 'anular' => $usuario?->can('anular', $vale) ?? false,
             ],
             'medios' => MedioPago::options(),
@@ -254,6 +266,36 @@ class ValeGastoController extends Controller
     }
 
     /**
+     * Lo que se sabe de un RUC, para quien pide un vale: si ya es proveedor
+     * o qué dice SUNAT. Responde siempre 200 y dice si lo encontró.
+     */
+    public function consultarRuc(Request $request, string $ruc): JsonResponse
+    {
+        abort_unless(
+            ($request->user()?->checkPermissionTo(Permiso::GastosSolicitar) ?? false)
+                || ($request->user()?->checkPermissionTo(Permiso::GastosAprobar) ?? false),
+            403,
+        );
+
+        return response()->json($this->padron->consultar($ruc));
+    }
+
+    /**
+     * Pone (o corrige) el proveedor de un vale por su RUC. El nombre con
+     * que se pidió el vale no se toca: es lo que se aprobó.
+     */
+    public function ponerProveedor(PonerProveedorAlValeRequest $request, ValeGasto $vale): RedirectResponse
+    {
+        $this->authorize('ponerProveedor', $vale);
+
+        $proveedor = $this->padron->conRuc($request->validated('ruc'));
+
+        $vale->update(['proveedor_id' => $proveedor->id]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} queda a nombre de {$proveedor->nombre()}."]);
+    }
+
+    /**
      * La hoja del vale con su QR: desde que está aprobado.
      */
     public function pdf(ValeGasto $vale, PdfDelValeDeGasto $pdf): HttpResponse
@@ -310,6 +352,12 @@ class ValeGastoController extends Controller
             'concepto' => $vale->concepto,
             'monto' => (float) $vale->monto,
             'beneficiario' => $vale->beneficiario,
+            // El proveedor que factura, si se dio su RUC.
+            'proveedor' => $vale->proveedor === null ? null : [
+                'id' => $vale->proveedor->id,
+                'nombre' => $vale->proveedor->nombre(),
+                'ruc' => $vale->proveedor->ruc,
+            ],
             // «Tracto VEP-897», «Carreta BCX-988», «Conductor Juan Pérez»;
             // vacío si es un gasto general del área.
             'destinos' => $vale->destinos(),
