@@ -59,6 +59,11 @@ enum TipoDocumentoConductor: string
      * fecha del curso: vale un año desde ese día. */
     case InduccionRansa = 'induccion_ransa';
 
+    /** Inducción de seguridad del terminal de minerales de Impala, que se
+     * rinde en ICMAVirtual. La constancia es la captura del examen aprobado,
+     * con su fecha: vale un año desde ese día. */
+    case InduccionImpala = 'induccion_impala';
+
     /** Cajón para papeles sueltos: no entra en el semáforo. */
     case Otro = 'otro';
 
@@ -78,6 +83,7 @@ enum TipoDocumentoConductor: string
             self::Diler => 'DILER (conducción eficaz Scania)',
             self::CertificadoCompetencias => 'Certificado de competencias',
             self::InduccionRansa => 'Inducción SSOMA · Ransa',
+            self::InduccionImpala => 'Inducción de seguridad · Impala',
             self::Otro => 'Otro',
         };
     }
@@ -101,6 +107,7 @@ enum TipoDocumentoConductor: string
             self::Diler => 'DILER',
             self::CertificadoCompetencias => 'Competencias',
             self::InduccionRansa => 'Ind. Ransa',
+            self::InduccionImpala => 'Ind. Impala',
             self::Otro => 'Otro',
         };
     }
@@ -116,7 +123,7 @@ enum TipoDocumentoConductor: string
     }
 
     /**
-     * El bloque en que se muestra en la ficha del conductor: con trece
+     * El bloque en que se muestra en la ficha del conductor: con tantos
      * papeles, agruparlos es lo que permite encontrar uno sin leerlos todos.
      */
     public function grupo(): string
@@ -125,7 +132,7 @@ enum TipoDocumentoConductor: string
             self::Dni, self::LicenciaConducir, self::LicenciaEspecial => 'Identidad y licencias',
             self::Pic, self::Anexo4SanRafael, self::Anexo4Pisco, self::ManejoDefensivo => 'Accesos a mina',
             self::ExamenMedico, self::ExamenManejo, self::CertificadoCompetencias => 'Salud y evaluaciones',
-            self::Matpel, self::Diler, self::InduccionRansa => 'Capacitaciones',
+            self::Matpel, self::Diler, self::InduccionRansa, self::InduccionImpala => 'Capacitaciones',
             self::Otro => 'Otros papeles',
         };
     }
