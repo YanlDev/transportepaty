@@ -65,16 +65,20 @@ it('places each trip in its stage on the board', function (): void {
     $guiaEn($llego, SentidoTramo::Regreso, ZonaRuta::Lima, ZonaRuta::Juliaca, now()->subDays(4)->toDateString());
     $cerrada = Vuelta::factory()->create(['estado' => EstadoVuelta::Cerrada, 'inicio' => now()->subDays(15)->toDateString(), 'fin' => now()->subDay()->toDateString()]);
     $parada = Vuelta::factory()->create(['estado' => EstadoVuelta::Cerrada, 'inicio' => now()->subDays(60)->toDateString(), 'fin' => now()->subDays(45)->toDateString()]);
-    // Llegó a la base pero ya tiene la siguiente programada: se ve una vez.
+    // Llegó a la base y ya tiene la siguiente programada, pero el ticket
+    // sigue abierto (falta liquidarlo): se ven los dos.
     $conSiguiente = Vuelta::factory()->create(['inicio' => now()->subDays(12)->toDateString(), 'llegada_el' => now()->subDay()->toDateString()]);
     $guiaEn($conSiguiente, SentidoTramo::Regreso, ZonaRuta::Pisco, ZonaRuta::Mina, now()->subDays(3)->toDateString());
     $siguiente = Vuelta::factory()->programada()->create(['tracto_id' => $conSiguiente->tracto_id, 'inicio' => now()->addDays(2)->toDateString()]);
+    // Cerrada, y la unidad ya tiene la siguiente programada: se ve una vez.
+    $cerradaConSiguiente = Vuelta::factory()->programada()->create(['inicio' => now()->addDays(2)->toDateString()]);
+    $yaCerrada = Vuelta::factory()->create(['tracto_id' => $cerradaConSiguiente->tracto_id, 'estado' => EstadoVuelta::Cerrada, 'inicio' => now()->subDays(15)->toDateString(), 'fin' => now()->subDay()->toDateString()]);
 
     actingAs(actorConRol('admin'))
         ->get(route('vueltas.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('vueltas/index')
-            ->where('tablero', function ($tablero) use ($programada, $bajando, $subiendo, $llego, $cerrada, $parada, $conSiguiente, $siguiente): bool {
+            ->where('tablero', function ($tablero) use ($programada, $bajando, $subiendo, $llego, $cerrada, $parada, $conSiguiente, $siguiente, $cerradaConSiguiente, $yaCerrada): bool {
                 $etapas = collect($tablero)->pluck('etapa', 'id');
 
                 return $etapas->get($programada->id) === 'programada'
@@ -84,7 +88,9 @@ it('places each trip in its stage on the board', function (): void {
                     && $etapas->get($cerrada->id) === 'en_base'
                     && $etapas->get($siguiente->id) === 'programada'
                     && ! $etapas->has($parada->id)
-                    && ! $etapas->has($conSiguiente->id)
+                    && $etapas->get($conSiguiente->id) === 'en_base'
+                    && $etapas->get($cerradaConSiguiente->id) === 'programada'
+                    && ! $etapas->has($yaCerrada->id)
                     // Se registró que llegó ayer.
                     && collect($tablero)->firstWhere('id', $llego->id)['dias_en_base'] === 1
                     && collect($tablero)->firstWhere('id', $bajando->id)['dias_en_ruta'] === 3

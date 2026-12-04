@@ -304,7 +304,9 @@ class VueltaController extends Controller
         $gastos = $this->gastos->de($vueltas);
 
         // Una unidad que ya tiene programada la siguiente vuelta se ve ahí,
-        // no también como disponible en la base.
+        // no también como disponible en la base. Eso vale para el ticket ya
+        // cerrado; el que llegó y sigue abierto todavía tiene algo por hacer
+        // (liquidarlo) y no se esconde.
         $conSiguiente = $vueltas
             ->filter(fn (Vuelta $vuelta): bool => $vuelta->estado === EstadoVuelta::Programada)
             ->pluck('tracto_id')
@@ -312,7 +314,7 @@ class VueltaController extends Controller
 
         return array_values($vueltas
             ->map(fn (Vuelta $vuelta): array => ['vuelta' => $vuelta, 'etapa' => $this->etapa($vuelta)])
-            ->reject(fn (array $fila): bool => $fila['etapa'] === 'en_base'
+            ->reject(fn (array $fila): bool => $fila['vuelta']->estado === EstadoVuelta::Cerrada
                 && in_array($fila['vuelta']->tracto_id, $conSiguiente, true))
             // El ticket más nuevo arriba (el código sale del id).
             ->sortByDesc(fn (array $fila): int => $fila['vuelta']->id)
