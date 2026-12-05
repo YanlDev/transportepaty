@@ -7,6 +7,7 @@ use App\Models\ItemEquipamiento;
 use App\Models\ReposicionEquipamiento;
 use App\Models\Vehiculo;
 use App\Services\ArticulosDeEquipamiento;
+use App\Services\EquipamientoDeUnidades;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,8 @@ class ReposicionEquipamientoController extends Controller
 
         $item = ItemEquipamiento::query()->whereKey($datos['item_equipamiento_id'])->sole();
 
-        if (! $item->aplica_a->incluye($vehiculo->tipo)) {
+        // Lo que se le exige a la unidad: con carreta, también lo de la carreta.
+        if (! collect(app(EquipamientoDeUnidades::class)->paraVehiculo($vehiculo)['items'])->contains('id', $item->id)) {
             throw ValidationException::withMessages([
                 'item_equipamiento_id' => "{$item->nombre} no es equipamiento de {$vehiculo->placa}.",
             ]);

@@ -235,6 +235,14 @@ export default function EquipamientoIndex({
                                                         </span>
                                                     </span>
                                                 )}
+                                                {carreta.pendiente && (
+                                                    <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                                                        {carreta.pendiente ===
+                                                        'carreta'
+                                                            ? 'Falta revisar la carreta nueva'
+                                                            : 'Entrega pendiente al conductor'}
+                                                    </span>
+                                                )}
                                                 <span className="text-xs text-muted-foreground">
                                                     {carreta.estado ===
                                                     'sin_contar'
@@ -282,9 +290,13 @@ export default function EquipamientoIndex({
 
 type ClaveGrupo = 'atender' | 'sin_contar' | 'contado' | 'completo';
 
-/** Algo vencido pesa igual que algo que falta: las dos se atienden. */
+/** Algo vencido o una entrega pendiente pesan igual que algo que falta. */
 function grupoDe(carreta: Tarjeta): ClaveGrupo {
-    if (carreta.estado === 'falta' || carreta.vencidos > 0) {
+    if (
+        carreta.estado === 'falta' ||
+        carreta.vencidos > 0 ||
+        carreta.pendiente
+    ) {
         return 'atender';
     }
 
@@ -305,7 +317,7 @@ const GRUPOS: {
 }[] = [
     {
         clave: 'atender',
-        titulo: 'Les falta algo o lo tienen vencido',
+        titulo: 'Por atender: falta algo, está vencido o hay una entrega pendiente',
         tono: 'mal',
         abierto: true,
     },

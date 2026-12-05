@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\EstadoOrdenTrabajo;
+use App\Enums\TipoMovimientoEquipamiento;
 use App\Enums\TipoOrdenTrabajo;
+use App\Models\Acople;
+use App\Models\Conductor;
 use App\Models\ConteoEquipamiento;
 use App\Models\ItemEquipamiento;
 use App\Models\LecturaKilometraje;
@@ -11,6 +14,9 @@ use App\Models\OrdenTrabajo;
 use App\Models\PlanMantenimiento;
 use App\Models\Vehiculo;
 use App\Models\VencimientoEquipamiento;
+use App\Services\AcoplesDeUnidades;
+use App\Services\LevantamientoDeUnidad;
+use Carbon\CarbonImmutable;
 use Spatie\Permission\Models\Role;
 
 use function Pest\Laravel\actingAs;
@@ -183,6 +189,8 @@ it('cuenta las fajas de una carreta desde el celular', function (): void {
 
     visit('/mantenimiento/equipamiento')
         ->on()->mobile()
+        // Sin tracto que la jale, está entre las sueltas.
+        ->click('Carretas sueltas')
         ->assertSee('TAB123')
         ->assertSee('Sin levantamiento')
         ->click('TAB123')
@@ -297,4 +305,60 @@ it('muestra el equipamiento de un tracto con su extintor vencido y deja pasarlo 
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
         ->assertNoJavaScriptErrors()
         ->screenshot(filename: 'movil-equipamiento-tracto');
+});
+
+it('entrega la unidad al conductor nuevo repasando solo lo que cambió', function (): void {
+    actingAs(actorConRol('admin'));
+
+    $carreta = Vehiculo::factory()->carreta()->create(['placa' => 'CAR-222']);
+    $anterior = Conductor::factory()->create(['nombres' => 'Pedro', 'apellidos' => 'Mamani']);
+    $nuevo = Conductor::factory()->create(['nombres' => 'Lucio', 'apellidos' => 'Quispe']);
+    $extintor = ItemEquipamiento::query()->where('nombre', 'Extintor')->sole();
+
+    Acople::factory()->create(['tracto_id' => $this->unidad->id, 'carreta_id' => $carreta->id, 'conductor_id' => $anterior->id, 'desde' => now()->subMonth()->toDateString()]);
+
+    // El levantamiento con el que la recibió el conductor anterior: el extintor iba en el tracto.
+    app(LevantamientoDeUnidad::class)->registrar($this->unidad, [
+        'fecha' => now()->subWeek()->toDateString(),
+        'items' => ItemEquipamiento::query()->vigentes()->get()
+            ->map(fn (ItemEquipamiento $item): array => ['id' => $item->id, 'buenas' => $item->minimo ?? 4, 'danadas' => 0, 'en_carreta' => $item->aplica_a->value === 'carreta' ? 4 : 0])
+            ->all(),
+    ], null);
+
+    app(AcoplesDeUnidades::class)->cambiar($this->unidad, $carreta->id, $nuevo->id, CarbonImmutable::parse(now()->subDay()->toDateString()));
+
+    visit('/mantenimiento/equipamiento')
+        ->on()->mobile()
+        ->assertSee('TCD928')
+        ->assertSee('CAR222')
+        ->assertSee('Lucio Quispe')
+        ->assertSee('Entrega pendiente al conductor')
+        ->assertNoJavaScriptErrors()
+        ->screenshot(filename: 'movil-equipamiento-unidades')
+        ->click('TCD928')
+        ->assertSee('Carreta CAR222')
+        ->assertSee('Antes anduvo con')
+        ->assertSee('todavía no recibió el equipamiento')
+        ->screenshot(filename: 'movil-equipamiento-unidad-pendiente')
+        ->click('Hacer la entrega')
+        ->assertSee('Recibe: Lucio Quispe')
+        ->assertSee('Cambió el conductor')
+        // El extintor ahora va en la carreta; lo demás está igual.
+        ->click('[aria-label="Extintor: Está"]')
+        ->click('[aria-label="Extintor: en la carreta"]')
+        ->click('Todo lo demás está igual')
+        ->screenshot(filename: 'movil-equipamiento-entrega')
+        ->click('Guardar levantamiento')
+        ->assertSee('va en la carreta')
+        ->assertDontSee('todavía no recibió el equipamiento')
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
+        ->assertNoJavaScriptErrors()
+        ->screenshot(filename: 'movil-equipamiento-unidad-entregada');
+
+    $ultimo = ConteoEquipamiento::query()->latest('id')->firstOrFail();
+    $traslado = MovimientoEquipamiento::query()->where('tipo', TipoMovimientoEquipamiento::Traslado)->sole();
+
+    expect($ultimo->conductor_id)->toBe($nuevo->id)
+        ->and($traslado->item_equipamiento_id)->toBe($extintor->id)
+        ->and($traslado->vehiculo_destino_id)->toBe($carreta->id);
 });

@@ -9,6 +9,7 @@ use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\StoreConteoEquipamientoRequest;
 use App\Http\Requests\StoreMovimientoEquipamientoRequest;
 use App\Http\Requests\UpdateItemsEquipamientoRequest;
+use App\Models\Acople;
 use App\Models\ConteoEquipamiento;
 use App\Models\DetalleConteoEquipamiento;
 use App\Models\ItemEquipamiento;
@@ -19,8 +20,7 @@ use App\Models\VencimientoEquipamiento;
 use App\Services\AcoplesDeUnidades;
 use App\Services\ArticulosDeEquipamiento;
 use App\Services\EquipamientoDeUnidades;
-use App\Services\FileUploadService;
-use App\Services\PiezasDeEquipamiento;
+use App\Services\LevantamientoDeUnidad;
 use App\Services\RelojOperativo;
 use App\Services\ReposicionesDeEquipamiento;
 use Illuminate\Http\RedirectResponse;
@@ -70,13 +70,13 @@ class EquipamientoCarretaController extends Controller
                 ->where('tipo', TipoVehiculo::Tracto)
                 ->map(function (Vehiculo $tracto) use ($estados, $vigentes): array {
                     $acople = $vigentes->get($tracto->id);
-                    $carreta = $acople?->carreta_id === null ? null : ($estados[$acople->carreta_id] ?? null);
 
                     return [
-                        ...$this->tarjeta($tracto, $this->delConjunto($estados[$tracto->id], $carreta)),
+                        ...$this->tarjeta($tracto, $estados[$tracto->id]),
                         'carreta' => $acople?->carreta === null ? null : ['id' => $acople->carreta->id, 'placa' => $acople->carreta->placa],
                         'conductor' => $acople?->conductor?->nombre_completo,
                         'acoplada_desde' => $acople?->desde->toDateString(),
+                        'pendiente' => $this->pendiente($estados[$tracto->id], $acople),
                     ];
                 })),
             'sueltas' => $this->ordenadas($vehiculos
@@ -108,6 +108,8 @@ class EquipamientoCarretaController extends Controller
                 'tipo' => $vehiculo->tipo->value,
                 ...$this->estado($estado),
             ],
+            // Cambió el conductor o la carreta y nadie repasó la unidad.
+            'pendiente' => $this->pendiente($estado, $acople),
             // Con qué carreta y qué conductor anda hoy, y con cuáles anduvo.
             'acople' => $acople === null ? null : $acoples->presentar($acople),
             'historialAcoples' => $acoples->historialDe($vehiculo),
@@ -116,7 +118,7 @@ class EquipamientoCarretaController extends Controller
             'acoplar' => $puedeAcoplar
                 ? [...$acoples->opciones(), 'propuesta' => $acople === null ? $acoples->propuesta($vehiculo) : null]
                 : null,
-            'fotos' => $this->ultimasFotos($vehiculo),
+            'fotos' => $this->ultimasFotos($vehiculo, $estado['carreta_id']),
             // Lo que taller ya pidió reponer y el almacén todavía no entregó.
             'reposiciones' => collect($reposiciones->porAtender($vehiculo)[0]['lineas'] ?? [])
                 ->mapWithKeys(fn (array $linea): array => [$linea['item_equipamiento_id'] => [
@@ -127,8 +129,8 @@ class EquipamientoCarretaController extends Controller
                 ]])
                 ->all(),
             'conteos' => ConteoEquipamiento::query()
-                ->where('vehiculo_id', $vehiculo->id)
-                ->with(['detalles.item:id,nombre', 'detalles.media', 'user:id,name'])
+                ->where(fn ($query) => $query->where('vehiculo_id', $vehiculo->id)->orWhere('carreta_id', $vehiculo->id))
+                ->with(['detalles.item:id,nombre', 'detalles.media', 'detalles.fotosDe.media', 'detalles.fotosDe.conteo:id,fecha', 'user:id,name', 'conductor:id,nombres,apellidos', 'carreta:id,placa'])
                 ->orderByDesc('fecha')
                 ->orderByDesc('id')
                 ->limit(30)
@@ -138,13 +140,23 @@ class EquipamientoCarretaController extends Controller
                     'fecha' => $conteo->fecha->toDateString(),
                     'observacion' => $conteo->observacion,
                     'usuario' => $conteo->user?->name,
+                    'conductor' => $conteo->conductor?->nombre_completo,
+                    'carreta' => $conteo->carreta?->placa,
                     'detalles' => $conteo->detalles
+                        // En la ficha de la carreta, solo lo que iba en ella.
+                        ->filter(fn (DetalleConteoEquipamiento $detalle): bool => $vehiculo->tipo === TipoVehiculo::Tracto || $detalle->vehiculo_id === $vehiculo->id)
+                        // Lo que no estaba en ese fierro no dice nada.
+                        ->reject(fn (DetalleConteoEquipamiento $detalle): bool => $conteo->carreta_id !== null && $detalle->buenas + $detalle->danadas === 0
+                            && $conteo->detalles->where('item_equipamiento_id', $detalle->item_equipamiento_id)->sum(fn (DetalleConteoEquipamiento $otro): int => $otro->buenas + $otro->danadas) > 0)
                         ->map(fn (DetalleConteoEquipamiento $detalle): array => [
                             'item' => $detalle->item->nombre,
                             'buenas' => $detalle->buenas,
                             'danadas' => $detalle->danadas,
+                            'en_carreta' => $conteo->carreta_id !== null && $detalle->vehiculo_id === $conteo->carreta_id,
                             'nota' => $detalle->nota,
-                            'fotos' => $this->fotos($detalle),
+                            'fotos' => $this->fotos($detalle->fotosDe ?? $detalle),
+                            // Estaba igual: valen las fotos de ese día.
+                            'fotos_del' => $detalle->fotosDe?->conteo->fecha->toDateString(),
                         ])
                         ->values()
                         ->all(),
@@ -192,12 +204,20 @@ class EquipamientoCarretaController extends Controller
     /**
      * La pantalla del levantamiento, pensada para el celular: la lista de lo
      * que la unidad debe llevar, para marcar cada cosa y tomarle su foto.
+     * Llega con lo del levantamiento anterior y sus fotos: solo se toca lo
+     * que cambió.
      */
-    public function levantamiento(Vehiculo $vehiculo): Response
+    public function levantamiento(Vehiculo $vehiculo, AcoplesDeUnidades $acoples, LevantamientoDeUnidad $levantamiento): Response|RedirectResponse
     {
         $this->authorize('create', ConteoEquipamiento::class);
 
         $estado = $this->equipamiento->paraVehiculo($vehiculo);
+        $acople = $acoples->vigenteDe($vehiculo);
+
+        // La carreta acoplada se levanta con su unidad, no sola.
+        if ($estado['acoplada'] && $acople !== null) {
+            return to_route('mantenimiento.equipamiento.levantamiento', $acople->tracto_id);
+        }
 
         abort_if($estado['items'] === [], 404);
 
@@ -209,6 +229,19 @@ class EquipamientoCarretaController extends Controller
                 'tipo' => $vehiculo->tipo->value,
                 ...$this->estado($estado),
             ],
+            // Con quién anda: la carreta que se levanta junto y quien recibe.
+            'unidad' => [
+                'carreta' => $acople?->carreta === null || $estado['carreta_id'] === null ? null : ['id' => $acople->carreta->id, 'placa' => $acople->carreta->placa],
+                'conductor' => $acople?->conductor?->nombre_completo,
+            ],
+            'pendiente' => $this->pendiente($estado, $acople),
+            // Las fotos que siguen valiendo si la cosa está igual.
+            'anteriores' => collect($levantamiento->ultimosConFotos(array_values(array_filter([$vehiculo->id, $estado['carreta_id']]))))
+                ->map(fn (DetalleConteoEquipamiento $detalle): array => [
+                    'fecha' => $detalle->conteo->fecha->toDateString(),
+                    'fotos' => $this->fotos($detalle),
+                ])
+                ->all(),
             'maximoFotos' => DetalleConteoEquipamiento::MAXIMO_FOTOS,
             'hoy' => RelojOperativo::hoy(),
         ]);
@@ -218,64 +251,11 @@ class EquipamientoCarretaController extends Controller
      * Guarda el levantamiento. No toca el almacén: lo que la unidad ya tenía
      * queda como su saldo inicial.
      */
-    public function store(StoreConteoEquipamientoRequest $request, Vehiculo $vehiculo, FileUploadService $subidas, PiezasDeEquipamiento $piezas): RedirectResponse
+    public function store(StoreConteoEquipamientoRequest $request, Vehiculo $vehiculo, LevantamientoDeUnidad $levantamiento): RedirectResponse
     {
         $this->authorize('create', ConteoEquipamiento::class);
 
-        $datos = $request->validated();
-        $filas = collect($this->equipamiento->paraVehiculo($vehiculo)['items'])->keyBy('id');
-
-        $codigos = DB::transaction(function () use ($request, $vehiculo, $datos, $filas, $subidas, $piezas): array {
-            $vencimientos = [];
-            $conteo = ConteoEquipamiento::create([
-                'vehiculo_id' => $vehiculo->id,
-                'fecha' => $datos['fecha'],
-                'observacion' => $datos['observacion'] ?? null,
-                'user_id' => $request->user()?->id,
-            ]);
-
-            foreach ($datos['items'] as $indice => $item) {
-                $fila = $filas[(int) $item['id']];
-
-                $detalle = $conteo->detalles()->create([
-                    'item_equipamiento_id' => $item['id'],
-                    'buenas' => $item['buenas'],
-                    'danadas' => $item['danadas'],
-                    'nota' => $item['nota'] ?? null,
-                ]);
-
-                foreach ($item['fotos'] ?? [] as $numero => $foto) {
-                    $subidas->guardar($detalle, $foto, 'fotos', "items.{$indice}.fotos.{$numero}");
-                }
-
-                if ($fila['lleva_vencimiento'] && $fila['por_pieza']) {
-                    $vencimientos[(int) $item['id']] = $item['vence_el'] ?? null;
-                } elseif ($fila['lleva_vencimiento'] && ($item['vence_el'] ?? null) !== null) {
-                    VencimientoEquipamiento::query()->updateOrCreate(
-                        ['vehiculo_id' => $vehiculo->id, 'item_equipamiento_id' => $item['id']],
-                        ['vence_el' => $item['vence_el'], 'user_id' => $request->user()?->id],
-                    );
-                }
-
-                // Lo que la unidad ya tenía antes de que el almacén llevara
-                // la cuenta: su primer conteo es su saldo inicial.
-                $contado = (int) $item['buenas'] + (int) $item['danadas'];
-
-                if (! $fila['con_historial'] && $contado > 0) {
-                    MovimientoEquipamiento::create([
-                        'vehiculo_id' => $vehiculo->id,
-                        'item_equipamiento_id' => $item['id'],
-                        'tipo' => TipoMovimientoEquipamiento::SaldoInicial,
-                        'cantidad' => $contado,
-                        'fecha' => $datos['fecha'],
-                        'conteo_equipamiento_id' => $conteo->id,
-                        'user_id' => $request->user()?->id,
-                    ]);
-                }
-            }
-
-            return $this->identificarPiezas($vehiculo, $conteo, $vencimientos, $request->user()?->id, $piezas);
-        });
+        ['codigos' => $codigos] = $levantamiento->registrar($vehiculo, $request->validated(), $request->user()?->id);
 
         $estado = $this->equipamiento->paraVehiculo($vehiculo);
 
@@ -410,7 +390,8 @@ class EquipamientoCarretaController extends Controller
         if (ItemEquipamiento::query()->whereKey($datos['item_equipamiento_id'])->value('por_pieza')) {
             PiezaEquipamiento::query()
                 ->enUso()
-                ->where('vehiculo_id', $vehiculo->id)
+                // Las de la unidad: también las que van en la carreta que jala.
+                ->whereIn('vehiculo_id', array_filter([$vehiculo->id, $this->equipamiento->paraVehiculo($vehiculo)['carreta_id']]))
                 ->where('item_equipamiento_id', $datos['item_equipamiento_id'])
                 ->update(['vence_el' => $datos['vence_el']]);
         } else {
@@ -495,58 +476,41 @@ class EquipamientoCarretaController extends Controller
     }
 
     /**
-     * Le pone código a cada pieza que la unidad tiene y todavía no lo
-     * tiene, y anota el vencimiento que se leyó en el levantamiento cuando
-     * la unidad lleva una sola de ese ítem.
-     *
-     * @param  array<int, string|null>  $vencimientos  por id de ítem
-     * @return list<string> los códigos nuevos
-     */
-    private function identificarPiezas(Vehiculo $vehiculo, ConteoEquipamiento $conteo, array $vencimientos, ?int $userId, PiezasDeEquipamiento $piezas): array
-    {
-        $codigos = [];
-
-        foreach ($this->equipamiento->paraVehiculo($vehiculo)['items'] as $fila) {
-            if (! $fila['por_pieza']) {
-                continue;
-            }
-
-            $item = ItemEquipamiento::query()->findOrFail($fila['id']);
-            $vence = $vencimientos[$fila['id']] ?? null;
-
-            foreach ($piezas->identificar($vehiculo, $item, $fila['asignado'], $conteo, $vence, $userId) as $nueva) {
-                $codigos[] = $nueva->codigo;
-            }
-
-            if ($vence !== null && $fila['asignado'] === 1) {
-                PiezaEquipamiento::query()
-                    ->enUso()
-                    ->where('vehiculo_id', $vehiculo->id)
-                    ->where('item_equipamiento_id', $item->id)
-                    ->update(['vence_el' => $vence]);
-            }
-        }
-
-        return $codigos;
-    }
-
-    /**
      * Las fotos más recientes de cada ítem de la unidad: las del último
-     * levantamiento en que se le tomó alguna.
+     * levantamiento en que se le tomó alguna, en el tracto o en la carreta
+     * que jala.
      *
      * @return array<int, list<array{id: int, url: string}>>
      */
-    private function ultimasFotos(Vehiculo $vehiculo): array
+    private function ultimasFotos(Vehiculo $vehiculo, ?int $carretaId): array
     {
-        return DetalleConteoEquipamiento::query()
-            ->whereIn('conteo_equipamiento_id', ConteoEquipamiento::query()->where('vehiculo_id', $vehiculo->id)->select('id'))
-            ->whereHas('media')
-            ->with('media')
-            ->orderByDesc('conteo_equipamiento_id')
-            ->get()
-            ->unique('item_equipamiento_id')
-            ->mapWithKeys(fn (DetalleConteoEquipamiento $detalle): array => [$detalle->item_equipamiento_id => $this->fotos($detalle)])
+        return collect(app(LevantamientoDeUnidad::class)->ultimosConFotos(array_values(array_filter([$vehiculo->id, $carretaId]))))
+            ->map(fn (DetalleConteoEquipamiento $detalle): array => $this->fotos($detalle))
             ->all();
+    }
+
+    /**
+     * Qué cambió en la unidad desde su último levantamiento sin que nadie
+     * la repasara: el conductor (falta entregarle), la carreta (falta
+     * revisar la nueva) o los dos. Null si está al día o nunca se levantó.
+     *
+     * @param  EstadoUnidadEquipada  $estado
+     */
+    private function pendiente(array $estado, ?Acople $acople): ?string
+    {
+        if ($estado['conteo'] === null || $estado['acoplada']) {
+            return null;
+        }
+
+        $conductor = $acople?->conductor_id !== null && $estado['conteo']['conductor_id'] !== $acople->conductor_id;
+        $carreta = $estado['carreta_id'] !== null && $estado['conteo']['carreta_id'] !== $estado['carreta_id'];
+
+        return match (true) {
+            $conductor && $carreta => 'ambos',
+            $conductor => 'conductor',
+            $carreta => 'carreta',
+            default => null,
+        };
     }
 
     /**
@@ -557,29 +521,6 @@ class EquipamientoCarretaController extends Controller
         return array_values($detalle->getMedia('fotos')
             ->map(fn (Media $foto): array => ['id' => $foto->id, 'url' => $foto->getUrl()])
             ->all());
-    }
-
-    /**
-     * El equipamiento del conjunto: lo del tracto más lo de la carreta que
-     * jala. Manda el peor de los dos estados, y el levantamiento más viejo.
-     *
-     * @param  EstadoUnidadEquipada  $tracto
-     * @param  EstadoUnidadEquipada|null  $carreta
-     * @return EstadoUnidadEquipada
-     */
-    private function delConjunto(array $tracto, ?array $carreta): array
-    {
-        if ($carreta === null) {
-            return $tracto;
-        }
-
-        return [
-            'conteo' => collect([$tracto['conteo'], $carreta['conteo']])->filter()->sortBy('fecha')->first(),
-            'items' => [...$tracto['items'], ...$carreta['items']],
-            'faltan' => $tracto['faltan'] + $carreta['faltan'],
-            'vencidos' => $tracto['vencidos'] + $carreta['vencidos'],
-            'estado' => $tracto['estado']->prioridad() <= $carreta['estado']->prioridad() ? $tracto['estado'] : $carreta['estado'],
-        ];
     }
 
     /**

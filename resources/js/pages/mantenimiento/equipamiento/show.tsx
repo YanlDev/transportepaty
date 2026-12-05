@@ -24,6 +24,7 @@ import { AcopleDeUnidadCard } from '@/components/equipamiento/acople-de-unidad';
 import { EstadoEquipamientoBadge } from '@/components/equipamiento/estado-equipamiento';
 import InputError from '@/components/input-error';
 import { SelectorBuscable } from '@/components/selector-buscable';
+import { Aviso } from '@/components/ui/aviso';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -48,6 +49,7 @@ import type {
     ItemCarreta,
     MovimientoEquipamiento,
     OpcionesDeAcople,
+    PendienteDeUnidad,
     PiezaEquipamiento,
 } from '@/types/equipamiento';
 
@@ -58,6 +60,8 @@ type Props = {
     historialAcoples: AcopleDeUnidad[];
     /** Lo que se puede elegir al acoplar; null si desde acá no se acopla. */
     acoplar: OpcionesDeAcople | null;
+    /** Cambió el conductor o la carreta y nadie repasó la unidad. */
+    pendiente: PendienteDeUnidad;
     /** Las fotos más recientes de cada ítem, por su id. */
     fotos: Record<number, FotoEquipamiento[]>;
     /** Lo pedido al almacén que todavía no llegó, por id de ítem. */
@@ -94,6 +98,7 @@ export default function EquipamientoCarretaShow({
     acople,
     historialAcoples,
     acoplar,
+    pendiente,
     fotos,
     reposiciones,
     conteos,
@@ -160,6 +165,27 @@ export default function EquipamientoCarretaShow({
                 hoy={hoy}
             />
 
+            {pendiente && (
+                <Aviso className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+                    <span>
+                        {pendiente === 'carreta'
+                            ? `Cambió la carreta y falta revisar lo que trae${acople?.carreta ? ` ${formatearPlaca(acople.carreta.placa)}` : ''}.`
+                            : pendiente === 'conductor'
+                              ? `Entrega pendiente: ${acople?.conductor?.nombre ?? 'el conductor nuevo'} todavía no recibió el equipamiento.`
+                              : `Cambiaron el conductor y la carreta: falta la entrega a ${acople?.conductor?.nombre ?? 'el conductor nuevo'}.`}
+                    </span>
+                    {puedeContar && (
+                        <Button size="sm" variant="outline" asChild>
+                            <Link href={equipamiento.levantamiento(carreta.id)}>
+                                {pendiente === 'carreta'
+                                    ? 'Revisar la carreta'
+                                    : 'Hacer la entrega'}
+                            </Link>
+                        </Button>
+                    )}
+                </Aviso>
+            )}
+
             <p className="text-xs text-muted-foreground">
                 Lo que la unidad tiene sale de su levantamiento y de los vales
                 de almacén a su nombre. Si falta algo, se pide al almacén: no se
@@ -181,6 +207,9 @@ export default function EquipamientoCarretaShow({
                                     {item.minimo !== null
                                         ? `Debe llevar ${item.minimo}`
                                         : 'Sin cantidad fija'}
+                                    {carreta.tipo === 'tracto' &&
+                                        item.en_carreta > 0 &&
+                                        ` · ${item.en_carreta === item.asignado ? 'va' : `${item.en_carreta} van`} en la carreta`}
                                     {(item.danadas ?? 0) > 0 && (
                                         <span className="text-amber-700 dark:text-amber-400">
                                             {' '}
@@ -245,6 +274,12 @@ export default function EquipamientoCarretaShow({
                                         >
                                             <span className="font-mono text-sm font-semibold text-primary">
                                                 {una.codigo}
+                                                {carreta.tipo === 'tracto' &&
+                                                    una.en_carreta && (
+                                                        <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">
+                                                            en la carreta
+                                                        </span>
+                                                    )}
                                             </span>
                                             <span className="text-muted-foreground">
                                                 {[
@@ -506,7 +541,7 @@ export default function EquipamientoCarretaShow({
                                         {conteo.detalles
                                             .map(
                                                 (d) =>
-                                                    `${d.item}: ${d.buenas}${d.danadas > 0 ? ` (+${d.danadas} dañadas)` : ''}`,
+                                                    `${d.item}: ${d.buenas}${d.danadas > 0 ? ` (+${d.danadas} dañadas)` : ''}${d.en_carreta && carreta.tipo === 'tracto' ? ' en la carreta' : ''}`,
                                             )
                                             .join(' · ')}
                                     </span>
@@ -526,6 +561,19 @@ export default function EquipamientoCarretaShow({
                                         )}
                                         de="el levantamiento"
                                     />
+                                    {(conteo.conductor || conteo.carreta) && (
+                                        <span className="text-xs">
+                                            {[
+                                                conteo.conductor &&
+                                                    `Recibió ${conteo.conductor}`,
+                                                conteo.carreta &&
+                                                    carreta.tipo === 'tracto' &&
+                                                    `con la carreta ${formatearPlaca(conteo.carreta)}`,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    )}
                                     {(conteo.observacion || conteo.usuario) && (
                                         <span className="text-xs">
                                             {[
@@ -754,6 +802,23 @@ function AccionDialog({
             vence_el: item.vence_el ?? '',
         });
 
+    // Lo que se traslada o se da de baja sale de un fierro: el tracto o la
+    // carreta que jala. La pieza lo dice sola; lo demás, se elige si hay en
+    // los dos.
+    const origenes = [
+        { donde: 'el tracto', parte: item.partes.tracto },
+        { donde: 'la carreta', parte: item.partes.carreta },
+    ].flatMap(({ donde, parte }) =>
+        parte !== null && parte.asignado > 0 ? [{ donde, ...parte }] : [],
+    );
+    const [origenElegido, setOrigenElegido] = useState(
+        origenes[0]?.vehiculo_id ?? unidadId,
+    );
+    const origenId = item.por_pieza
+        ? (item.piezas.find((una) => una.id === data.pieza_equipamiento_id)
+              ?.vehiculo_id ?? origenElegido)
+        : origenElegido;
+
     const guardar = (evento: React.FormEvent) => {
         evento.preventDefault();
         evento.stopPropagation();
@@ -795,8 +860,8 @@ function AccionDialog({
         }));
         post(
             tipo === 'traslado'
-                ? trasladar(unidadId).url
-                : darDeBaja(unidadId).url,
+                ? trasladar(origenId).url
+                : darDeBaja(origenId).url,
             opciones,
         );
     };
@@ -891,6 +956,33 @@ function AccionDialog({
                         </div>
                     ) : (
                         <>
+                            {!item.por_pieza && origenes.length > 1 && (
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="equipo-origen">
+                                        De dónde sale
+                                    </Label>
+                                    <select
+                                        id="equipo-origen"
+                                        value={origenElegido}
+                                        onChange={(e) =>
+                                            setOrigenElegido(
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                        className="h-9 rounded-md border bg-background px-2 text-sm"
+                                    >
+                                        {origenes.map((origen) => (
+                                            <option
+                                                key={origen.vehiculo_id}
+                                                value={origen.vehiculo_id}
+                                            >
+                                                De {origen.donde} (tiene{' '}
+                                                {origen.asignado})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                             {tipo === 'traslado' && (
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="equipo-destino">
@@ -951,6 +1043,8 @@ function AccionDialog({
                                                     value={una.id}
                                                 >
                                                     {una.codigo}
+                                                    {una.en_carreta &&
+                                                        ' · en la carreta'}
                                                 </option>
                                             ))}
                                         </select>

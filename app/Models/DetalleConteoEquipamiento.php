@@ -15,13 +15,17 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  *
  * @property int $id
  * @property int $conteo_equipamiento_id
+ * @property int|null $vehiculo_id En cuál de los fierros de la unidad está: el tracto o la carreta.
  * @property int $item_equipamiento_id
  * @property int $buenas
  * @property int $danadas
  * @property string|null $nota
+ * @property int|null $fotos_de_id El detalle cuyas fotos siguen valiendo: estaba igual.
  * @property-read ItemEquipamiento $item
+ * @property-read DetalleConteoEquipamiento|null $fotosDe
+ * @property-read ConteoEquipamiento $conteo
  */
-#[Fillable(['conteo_equipamiento_id', 'item_equipamiento_id', 'buenas', 'danadas', 'nota'])]
+#[Fillable(['conteo_equipamiento_id', 'vehiculo_id', 'item_equipamiento_id', 'buenas', 'danadas', 'nota', 'fotos_de_id'])]
 class DetalleConteoEquipamiento extends Model implements HasMedia
 {
     use InteractsWithMedia, RegistraHistorial;
@@ -37,6 +41,22 @@ class DetalleConteoEquipamiento extends Model implements HasMedia
     public function item(): BelongsTo
     {
         return $this->belongsTo(ItemEquipamiento::class, 'item_equipamiento_id');
+    }
+
+    /**
+     * @return BelongsTo<ConteoEquipamiento, $this>
+     */
+    public function conteo(): BelongsTo
+    {
+        return $this->belongsTo(ConteoEquipamiento::class, 'conteo_equipamiento_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function fotosDe(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'fotos_de_id');
     }
 
     public function registerMediaCollections(): void

@@ -34,7 +34,12 @@ class PiezaEquipamientoController extends Controller
         ]);
 
         $item = ItemEquipamiento::query()->whereKey($datos['item_equipamiento_id'])->sole();
-        $nuevas = $piezas->identificar($vehiculo, $item, $equipamiento->asignado($vehiculo, $item), userId: $request->user()?->id);
+        // En cada fierro de la unidad: el tracto y la carreta que jala.
+        $fila = collect($equipamiento->paraVehiculo($vehiculo)['items'])->firstWhere('id', $item->id);
+        $partes = collect(array_filter($fila['partes'] ?? []));
+        $fierros = Vehiculo::query()->whereKey($partes->pluck('vehiculo_id'))->get()->keyBy('id');
+
+        $nuevas = $partes->flatMap(fn (array $parte) => $piezas->identificar($fierros[$parte['vehiculo_id']], $item, $parte['asignado'], userId: $request->user()?->id));
 
         return back()->with('toast', $nuevas->isEmpty()
             ? ['type' => 'warning', 'message' => "Todas las piezas de {$item->nombre} de {$vehiculo->placa} ya tienen código."]

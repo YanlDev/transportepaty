@@ -7,6 +7,7 @@ use App\Models\ItemEquipamiento;
 use App\Models\Vehiculo;
 use App\Services\Archivos\ReglasDeArchivo;
 use App\Services\EquipamientoDeUnidades;
+use App\Services\LevantamientoDeUnidad;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,6 +40,8 @@ class StoreConteoEquipamientoRequest extends FormRequest
             'items.*.id' => ['required', 'integer', 'distinct', Rule::exists('items_equipamiento', 'id')->where('activo', true)],
             'items.*.buenas' => ['required', 'integer', 'min:0', 'max:999'],
             'items.*.danadas' => ['required', 'integer', 'min:0', 'max:999'],
+            // De lo contado, cuántas van en la carreta que la unidad jala.
+            'items.*.en_carreta' => ['nullable', 'integer', 'min:0', 'max:999'],
             'items.*.nota' => ['nullable', 'string', 'max:300'],
             'items.*.vence_el' => ['nullable', 'date'],
             'items.*.fotos' => ['nullable', 'array', 'max:'.DetalleConteoEquipamiento::MAXIMO_FOTOS],
@@ -59,8 +62,17 @@ class StoreConteoEquipamientoRequest extends FormRequest
                     return;
                 }
 
-                $filas = collect(app(EquipamientoDeUnidades::class)->paraVehiculo($vehiculo)['items'])->keyBy('id');
+                $estado = app(EquipamientoDeUnidades::class)->paraVehiculo($vehiculo);
+
+                if ($estado['acoplada']) {
+                    $validator->errors()->add('items', "{$vehiculo->placa} está acoplada: se levanta junto con su tracto.");
+
+                    return;
+                }
+
+                $filas = collect($estado['items'])->keyBy('id');
                 $nombres = ItemEquipamiento::query()->pluck('nombre', 'id');
+                $levantamiento = app(LevantamientoDeUnidad::class);
 
                 foreach ((array) $this->input('items', []) as $indice => $item) {
                     $fila = $filas->get((int) $item['id']);
@@ -73,7 +85,13 @@ class StoreConteoEquipamientoRequest extends FormRequest
 
                     $contado = (int) $item['buenas'] + (int) $item['danadas'];
 
-                    if ($fila['con_historial'] && $contado > $fila['asignado']) {
+                    if ((int) ($item['en_carreta'] ?? 0) > $contado) {
+                        $validator->errors()->add("items.{$indice}.en_carreta", "{$fila['nombre']}: en la carreta no puede haber más de las {$contado} que se contaron.");
+
+                        continue;
+                    }
+
+                    if ($levantamiento->plan($fila, (int) $item['buenas'], (int) $item['danadas'], (int) ($item['en_carreta'] ?? 0))['sobra']) {
                         $validator->errors()->add(
                             "items.{$indice}.buenas",
                             "{$fila['nombre']}: la unidad tiene asignadas {$fila['asignado']} y se contaron {$contado}. Lo que se agrega sale del almacén con vale o llega de otra unidad con un traslado.",

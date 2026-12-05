@@ -5,8 +5,11 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabel;
 
 /**
- * A qué unidades les toca un ítem de equipamiento: las fajas van en la
- * carreta; el extintor y el botiquín, en el tracto.
+ * Dónde suele ir un ítem de equipamiento: las fajas, en la carreta; el
+ * extintor y el botiquín, en el tracto. A la unidad completa (tracto con
+ * carreta) se le exige todo, esté donde esté; esto decide qué se le exige a
+ * un tracto sin carreta o a una carreta suelta, y dónde se propone cada cosa
+ * al levantarla.
  */
 enum AplicaEquipamiento: string
 {
@@ -19,9 +22,9 @@ enum AplicaEquipamiento: string
     public function label(): string
     {
         return match ($this) {
-            self::Carreta => 'Carretas',
-            self::Tracto => 'Tractos',
-            self::Todas => 'Todas las unidades',
+            self::Carreta => 'Suele ir en la carreta',
+            self::Tracto => 'Suele ir en el tracto',
+            self::Todas => 'En cualquiera de los dos',
         };
     }
 

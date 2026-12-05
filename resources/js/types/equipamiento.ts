@@ -15,6 +15,17 @@ export type PiezaEquipamiento = {
     vence_el: string | null;
     vencido: boolean;
     por_vencer: boolean;
+    /** El fierro en el que está: de ahí sale si se traslada o se da de baja. */
+    vehiculo_id: number;
+    /** Va en la carreta que la unidad jala, no en el tracto. */
+    en_carreta: boolean;
+};
+
+/** Lo que un fierro de la unidad tiene de un ítem. */
+export type ParteDeItem = {
+    vehiculo_id: number;
+    asignado: number;
+    con_historial: boolean;
 };
 
 /** Un ítem del catálogo frente a lo que la unidad tiene asignado. */
@@ -34,6 +45,12 @@ export type ItemCarreta = {
     minimo: number | null;
     /** Lo que tiene: saldo inicial + vales de almacén ± traslados − bajas. */
     asignado: number;
+    /** De lo asignado, cuánto está en el tracto y cuánto en la carreta. */
+    en_tracto: number;
+    en_carreta: number;
+    /** Dónde suele ir: lo que se propone al levantarlo por primera vez. */
+    va_en: 'tracto' | 'carreta';
+    partes: { tracto: ParteDeItem | null; carreta: ParteDeItem | null };
     /** Null si la unidad no tiene nada cargado ni contado. */
     buenas: number | null;
     danadas: number | null;
@@ -70,7 +87,15 @@ export type UnidadEquipada = EquipamientoCarreta & {
     conductor: string | null;
     /** Null: el tracto todavía no se acopló con nadie. */
     acoplada_desde: string | null;
+    pendiente: PendienteDeUnidad;
 };
+
+/**
+ * Lo que cambió en la unidad desde su último levantamiento sin que nadie la
+ * repasara: el conductor (falta entregarle), la carreta (falta revisar la
+ * nueva) o los dos. Null si está al día.
+ */
+export type PendienteDeUnidad = 'conductor' | 'carreta' | 'ambos' | null;
 
 /** Con qué carreta y qué conductor anduvo un tracto, y en qué fechas. */
 export type AcopleDeUnidad = {
@@ -115,12 +140,20 @@ export type ConteoEquipamiento = {
     fecha: string;
     observacion: string | null;
     usuario: string | null;
+    /** Quien recibió la unidad en ese levantamiento. */
+    conductor: string | null;
+    /** La carreta que la unidad jalaba ese día. */
+    carreta: string | null;
     detalles: {
         item: string;
         buenas: number;
         danadas: number;
+        /** Estaba en la carreta, no en el tracto. */
+        en_carreta: boolean;
         nota: string | null;
         fotos: FotoEquipamiento[];
+        /** Estaba igual: las fotos son de ese levantamiento anterior. */
+        fotos_del: string | null;
     }[];
 };
 

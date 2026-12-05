@@ -28,8 +28,10 @@ type Fila = {
 };
 
 /**
- * La dotación: qué debe llevar cada unidad y cuánto. Cada ítem dice a qué
- * unidades aplica y si tiene fecha de vencimiento. La cantidad en blanco se
+ * La dotación: qué debe llevar cada unidad —el tracto con su carreta— y
+ * cuánto. Cada ítem dice dónde suele ir (es lo que se propone al levantarlo;
+ * en cada unidad se marca dónde está de verdad) y si tiene fecha de
+ * vencimiento. La cantidad en blanco se
  * cuenta pero no avisa faltantes. Quitar un ítem no borra su historial.
  * Al guardar, cada ítem queda con su artículo en el almacén.
  */
@@ -155,7 +157,7 @@ export function CatalogoDialog({ catalogo }: { catalogo: ItemCatalogo[] }) {
                                 </Button>
                                 <div className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-xs text-muted-foreground">
                                     <select
-                                        aria-label={`A qué unidades aplica ${fila.nombre}`}
+                                        aria-label={`Dónde suele ir ${fila.nombre}`}
                                         value={fila.aplica_a}
                                         onChange={(e) =>
                                             cambiar(indice, {
@@ -166,11 +168,13 @@ export function CatalogoDialog({ catalogo }: { catalogo: ItemCatalogo[] }) {
                                         className="h-8 rounded-md border bg-background px-2 text-xs text-foreground"
                                     >
                                         <option value="carreta">
-                                            Carretas
+                                            Suele ir en la carreta
                                         </option>
-                                        <option value="tracto">Tractos</option>
+                                        <option value="tracto">
+                                            Suele ir en el tracto
+                                        </option>
                                         <option value="todas">
-                                            Todas las unidades
+                                            En cualquiera de los dos
                                         </option>
                                     </select>
                                     <label className="flex items-center gap-1.5">

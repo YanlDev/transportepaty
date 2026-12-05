@@ -1,5 +1,5 @@
 import { Head, Link, setLayoutProps, useForm } from '@inertiajs/react';
-import { Check, Minus, Plus, StickyNote } from 'lucide-react';
+import { Check, CheckCheck, Minus, Plus, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 import equipamiento, {
     store,
@@ -7,17 +7,32 @@ import equipamiento, {
 import mantenimiento from '@/actions/App/Http/Controllers/MantenimientoController';
 import { CampoArchivo } from '@/components/campo-archivo';
 import InputError from '@/components/input-error';
+import { Aviso } from '@/components/ui/aviso';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { formatearPlaca } from '@/lib/format';
+import { formatearFecha, formatearPlaca } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { EquipamientoCarreta, ItemCarreta } from '@/types/equipamiento';
+import type {
+    EquipamientoCarreta,
+    FotoEquipamiento,
+    ItemCarreta,
+    PendienteDeUnidad,
+} from '@/types/equipamiento';
 
 type Props = {
+    /** La unidad: el tracto con lo de la carreta que jala, o una carreta suelta. */
     carreta: EquipamientoCarreta;
+    /** La carreta que se levanta junto con el tracto y quien recibe la unidad. */
+    unidad: {
+        carreta: { id: number; placa: string } | null;
+        conductor: string | null;
+    };
+    pendiente: PendienteDeUnidad;
+    /** Las últimas fotos de cada ítem, por su id: valen si la cosa está igual. */
+    anteriores: Record<number, { fecha: string; fotos: FotoEquipamiento[] }>;
     maximoFotos: number;
     hoy: string;
 };
@@ -26,6 +41,8 @@ type Fila = {
     id: number;
     buenas: number;
     danadas: number;
+    /** De las contadas, cuántas van en la carreta. */
+    enCarreta: number;
     nota: string;
     vence_el: string;
     fotos: File[];
@@ -76,10 +93,17 @@ const marcaDe = (fila: Fila): Marca | null =>
  */
 export default function LevantamientoEquipamiento({
     carreta,
+    unidad,
+    pendiente,
+    anteriores,
     maximoFotos,
     hoy,
 }: Props) {
     const placa = formatearPlaca(carreta.placa);
+    const conCarreta = unidad.carreta !== null;
+    const placaCarreta = unidad.carreta
+        ? formatearPlaca(unidad.carreta.placa)
+        : null;
     const [preparando, setPreparando] = useState<number[]>([]);
 
     const { data, setData, post, transform, processing, progress, errors } =
@@ -90,10 +114,16 @@ export default function LevantamientoEquipamiento({
                 id: item.id,
                 buenas: item.buenas ?? 0,
                 danadas: item.danadas ?? 0,
+                enCarreta: item.en_carreta,
                 nota: '',
                 vence_el: item.vence_el ?? '',
                 fotos: [],
-                revisado: false,
+                // Si solo cambió la carreta, lo del tracto se arrastra.
+                revisado:
+                    pendiente === 'carreta' &&
+                    item.va_en === 'tracto' &&
+                    item.en_carreta === 0 &&
+                    item.buenas !== null,
                 conNota: false,
             })),
         });
@@ -118,14 +148,51 @@ export default function LevantamientoEquipamiento({
             ),
         );
 
-    const marcar = (indice: number, marca: Marca) =>
+    const marcar = (indice: number, marca: Marca) => {
+        const fila = data.items[indice];
+        const habia = fila.buenas + fila.danadas > 0;
+
         cambiar(indice, {
             revisado: true,
             buenas: marca === 'esta' ? 1 : 0,
             danadas: marca === 'danado' ? 1 : 0,
+            // Se queda donde estaba; si es nueva, donde suele ir.
+            enCarreta:
+                marca === 'falta'
+                    ? 0
+                    : habia
+                      ? Math.min(fila.enCarreta, 1)
+                      : carreta.items[indice].va_en === 'carreta'
+                        ? 1
+                        : 0,
             conNota: data.items[indice].conNota || marca !== 'esta',
             ...(marca === 'falta' && { fotos: [] }),
         });
+    };
+
+    /** Al cambiar cuántas hay, lo de la carreta sigue a la cuenta. */
+    const contar = (indice: number, cambios: Partial<Fila>) => {
+        const fila = data.items[indice];
+        const antes = fila.buenas + fila.danadas;
+        const ahora =
+            (cambios.buenas ?? fila.buenas) + (cambios.danadas ?? fila.danadas);
+        const todoEnCarreta =
+            carreta.items[indice].va_en === 'carreta' &&
+            fila.enCarreta === antes;
+
+        cambiar(indice, {
+            ...cambios,
+            revisado: true,
+            enCarreta: todoEnCarreta ? ahora : Math.min(fila.enCarreta, ahora),
+        });
+    };
+
+    /** Lo que falta revisar queda como vino del levantamiento anterior. */
+    const todoIgual = () =>
+        setData(
+            'items',
+            data.items.map((fila) => ({ ...fila, revisado: true })),
+        );
 
     const pendientes = data.items.filter((fila) => !fila.revisado).length;
     const errorDe = (indice: number): string | undefined =>
@@ -143,6 +210,7 @@ export default function LevantamientoEquipamiento({
                 id: fila.id,
                 buenas: fila.buenas,
                 danadas: fila.danadas,
+                en_carreta: conCarreta ? fila.enCarreta : 0,
                 nota: fila.nota,
                 vence_el: fila.vence_el,
                 fotos: fila.fotos,
@@ -162,12 +230,50 @@ export default function LevantamientoEquipamiento({
             <div className="flex flex-col gap-1">
                 <h1 className="text-xl font-semibold tracking-wide">
                     Levantamiento · {placa}
+                    {placaCarreta && (
+                        <span className="font-normal text-muted-foreground">
+                            {' + '}
+                            {placaCarreta}
+                        </span>
+                    )}
                 </h1>
+                {carreta.tipo === 'tracto' && (
+                    <p className="text-sm">
+                        {unidad.conductor
+                            ? `Recibe: ${unidad.conductor}`
+                            : 'Sin conductor: acopla la unidad para que quede a nombre de quien la recibe.'}
+                    </p>
+                )}
                 <p className="text-sm text-muted-foreground">
-                    Marca cada cosa y tómale su foto. No toca el almacén: es lo
-                    que la unidad ya tiene.
+                    {carreta.conteo_fecha
+                        ? `Viene con lo del ${formatearFecha(carreta.conteo_fecha)} y sus fotos: cambia solo lo que esté distinto.`
+                        : 'Marca cada cosa y tómale su foto. No toca el almacén: es lo que la unidad ya tiene.'}
+                    {conCarreta &&
+                        ' De cada cosa di si va en el tracto o en la carreta.'}
                 </p>
             </div>
+
+            {pendiente && (
+                <Aviso>
+                    {pendiente === 'carreta'
+                        ? `Cambió la carreta: lo del tracto ya viene marcado. Revisa lo que trae ${placaCarreta}.`
+                        : pendiente === 'conductor'
+                          ? `Cambió el conductor: repasa con ${unidad.conductor} lo que recibe.`
+                          : `Cambiaron el conductor y la carreta: repasa todo con ${unidad.conductor}.`}
+                </Aviso>
+            )}
+
+            {carreta.conteo_fecha && pendientes > 0 && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 self-start"
+                    onClick={todoIgual}
+                >
+                    <CheckCheck className="size-4" />
+                    Todo lo demás está igual
+                </Button>
+            )}
 
             <InputError
                 message={(errors as Record<string, string | undefined>).items}
@@ -178,7 +284,9 @@ export default function LevantamientoEquipamiento({
                     const fila = data.items[indice];
                     const marca = marcaDe(fila);
                     const deUno = esDeUno(item);
-                    const hayAlgo = fila.buenas + fila.danadas > 0;
+                    const total = fila.buenas + fila.danadas;
+                    const hayAlgo = total > 0;
+                    const anterior = anteriores[item.id];
 
                     return (
                         <li
@@ -243,9 +351,8 @@ export default function LevantamientoEquipamiento({
                                             item={item.nombre}
                                             valor={fila.buenas}
                                             onCambio={(valor) =>
-                                                cambiar(indice, {
+                                                contar(indice, {
                                                     buenas: valor,
-                                                    revisado: true,
                                                 })
                                             }
                                         />
@@ -255,9 +362,8 @@ export default function LevantamientoEquipamiento({
                                             item={item.nombre}
                                             valor={fila.danadas}
                                             onCambio={(valor) =>
-                                                cambiar(indice, {
+                                                contar(indice, {
                                                     danadas: valor,
-                                                    revisado: true,
                                                 })
                                             }
                                         />
@@ -282,6 +388,88 @@ export default function LevantamientoEquipamiento({
                                     )}
                                 </div>
                             )}
+
+                            {conCarreta &&
+                                fila.revisado &&
+                                hayAlgo &&
+                                (deUno ? (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {(
+                                            [
+                                                [0, 'En el tracto'],
+                                                [1, 'En la carreta'],
+                                            ] as const
+                                        ).map(([valor, texto]) => (
+                                            <Button
+                                                key={valor}
+                                                type="button"
+                                                variant={
+                                                    fila.enCarreta === valor
+                                                        ? 'secondary'
+                                                        : 'ghost'
+                                                }
+                                                size="sm"
+                                                aria-pressed={
+                                                    fila.enCarreta === valor
+                                                }
+                                                aria-label={`${item.nombre}: ${texto.toLowerCase()}`}
+                                                onClick={() =>
+                                                    cambiar(indice, {
+                                                        enCarreta: valor,
+                                                    })
+                                                }
+                                            >
+                                                {texto}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="w-1/2 pr-1.5">
+                                        <Contador
+                                            id={`carreta-${item.id}`}
+                                            etiqueta="De esas, en la carreta"
+                                            item={item.nombre}
+                                            valor={fila.enCarreta}
+                                            maximo={total}
+                                            onCambio={(valor) =>
+                                                cambiar(indice, {
+                                                    enCarreta: valor,
+                                                })
+                                            }
+                                        />
+                                    </div>
+                                ))}
+
+                            {fila.revisado &&
+                                hayAlgo &&
+                                anterior &&
+                                fila.fotos.length === 0 && (
+                                    <div className="flex flex-col gap-1.5">
+                                        <div className="flex gap-1.5">
+                                            {anterior.fotos.map((foto) => (
+                                                <a
+                                                    key={foto.id}
+                                                    href={foto.url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    <img
+                                                        src={foto.url}
+                                                        alt={`${item.nombre}, foto del ${formatearFecha(anterior.fecha)}`}
+                                                        loading="lazy"
+                                                        className="size-14 rounded-md border object-cover"
+                                                    />
+                                                </a>
+                                            ))}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Fotos del{' '}
+                                            {formatearFecha(anterior.fecha)}: si
+                                            está igual, siguen valiendo. Toma
+                                            otra solo si cambió.
+                                        </p>
+                                    </div>
+                                )}
 
                             {fila.revisado && hayAlgo && (
                                 <CampoArchivo
@@ -432,6 +620,7 @@ function Contador({
     etiqueta,
     item,
     valor,
+    maximo,
     onCambio,
 }: {
     id: string;
@@ -439,8 +628,13 @@ function Contador({
     /** Para que cada botón diga de qué ítem es. */
     item: string;
     valor: number;
+    /** Hasta cuánto se puede subir; sin tope si no se pasa. */
+    maximo?: number;
     onCambio: (valor: number) => void;
 }) {
+    const acotar = (nuevo: number) =>
+        Math.max(0, maximo === undefined ? nuevo : Math.min(nuevo, maximo));
+
     return (
         <div className="grid gap-1">
             <Label htmlFor={id} className="text-xs text-muted-foreground">
@@ -452,7 +646,7 @@ function Contador({
                     variant="outline"
                     size="icon"
                     className="size-10 shrink-0"
-                    onClick={() => onCambio(Math.max(0, valor - 1))}
+                    onClick={() => onCambio(acotar(valor - 1))}
                     aria-label={`${etiqueta} de ${item}: una menos`}
                 >
                     <Minus className="size-4" />
@@ -462,7 +656,11 @@ function Contador({
                     inputMode="numeric"
                     value={String(valor)}
                     onChange={(e) =>
-                        onCambio(Number(e.target.value.replace(/\D/g, '')) || 0)
+                        onCambio(
+                            acotar(
+                                Number(e.target.value.replace(/\D/g, '')) || 0,
+                            ),
+                        )
                     }
                     className="h-10 text-center text-base tabular-nums"
                 />
@@ -471,7 +669,7 @@ function Contador({
                     variant="outline"
                     size="icon"
                     className="size-10 shrink-0"
-                    onClick={() => onCambio(valor + 1)}
+                    onClick={() => onCambio(acotar(valor + 1))}
                     aria-label={`${etiqueta} de ${item}: una más`}
                 >
                     <Plus className="size-4" />
