@@ -11,6 +11,7 @@ use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\artisan;
 use function Pest\Laravel\travelTo;
 
 beforeEach(function (): void {
@@ -206,4 +207,46 @@ it('shows on the card who the unit is with and who it was with', function (): vo
             ->where('acople.tracto.id', $vigente->tracto_id)
             ->where('acoplar', null)
         );
+});
+
+it('couples the fleet from the last ticket of each tractor, the latest ticket winning', function (): void {
+    travelTo('2026-12-05 15:00:00');
+
+    $carreta = Vehiculo::factory()->carreta()->create();
+    $conductor = Conductor::factory()->create();
+    $reciente = Vehiculo::factory()->create(['placa' => 'AAA-111']);
+    $anterior = Vehiculo::factory()->create(['placa' => 'BBB-222']);
+    $parado = Vehiculo::factory()->create(['placa' => 'CCC-333']);
+    $yaAcoplado = Acople::factory()->create();
+
+    // Los dos usaron la misma carreta; se la queda el que salió último.
+    Vuelta::factory()->create(['tracto_id' => $anterior->id, 'carreta_id' => $carreta->id, 'conductor_id' => $conductor->id, 'inicio' => '2026-11-20']);
+    Vuelta::factory()->create(['tracto_id' => $reciente->id, 'carreta_id' => $carreta->id, 'conductor_id' => Conductor::factory()->create()->id, 'inicio' => '2026-12-02']);
+    // Un tracto que no sale hace meses no se acopla.
+    Vuelta::factory()->create(['tracto_id' => $parado->id, 'carreta_id' => Vehiculo::factory()->carreta()->create()->id, 'inicio' => '2026-08-01']);
+    // Y al que ya se acopló a mano no se le pisa con su ticket.
+    Vuelta::factory()->create(['tracto_id' => $yaAcoplado->tracto_id, 'carreta_id' => Vehiculo::factory()->carreta()->create()->id, 'inicio' => '2026-12-03']);
+
+    // Sin --aplicar no guarda nada.
+    artisan('equipamiento:acoplar-desde-tickets')->assertSuccessful();
+
+    expect(Acople::query()->count())->toBe(1);
+
+    artisan('equipamiento:acoplar-desde-tickets', ['--aplicar' => true])->assertSuccessful();
+
+    $delReciente = Acople::query()->vigentes()->where('tracto_id', $reciente->id)->sole();
+    $delAnterior = Acople::query()->vigentes()->where('tracto_id', $anterior->id)->sole();
+
+    expect($delReciente->carreta_id)->toBe($carreta->id)
+        ->and($delReciente->desde->toDateString())->toBe('2026-12-02')
+        ->and($delAnterior->carreta_id)->toBeNull()
+        ->and($delAnterior->conductor_id)->toBe($conductor->id)
+        ->and(Acople::query()->where('tracto_id', $parado->id)->exists())->toBeFalse()
+        ->and($yaAcoplado->fresh()->hasta)->toBeNull()
+        ->and(Acople::query()->count())->toBe(3);
+
+    // Correrlo de nuevo no cambia nada.
+    artisan('equipamiento:acoplar-desde-tickets', ['--aplicar' => true])->assertSuccessful();
+
+    expect(Acople::query()->count())->toBe(3);
 });

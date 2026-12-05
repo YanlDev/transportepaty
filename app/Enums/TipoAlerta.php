@@ -35,6 +35,8 @@ enum TipoAlerta: string
     case OrdenPorValidar = 'orden_por_validar';
     case OrdenEsperaRepuestos = 'orden_espera_repuestos';
     case OrdenParaElMecanico = 'orden_para_el_mecanico';
+    case TicketConOtraUnidad = 'ticket_con_otra_unidad';
+    case EntregaEquipamientoPendiente = 'entrega_equipamiento_pendiente';
 
     public function label(): string
     {
@@ -57,6 +59,8 @@ enum TipoAlerta: string
             self::OrdenPorValidar => 'Orden de trabajo por validar',
             self::OrdenEsperaRepuestos => 'Orden aprobada que espera repuestos',
             self::OrdenParaElMecanico => 'Novedad en una orden del mecánico',
+            self::TicketConOtraUnidad => 'Ticket con otro conductor u otra carreta que la unidad',
+            self::EntregaEquipamientoPendiente => 'Entrega de equipamiento pendiente',
         };
     }
 
@@ -82,6 +86,8 @@ enum TipoAlerta: string
             self::OrdenPorValidar => 'Cuando el mecánico termina el trabajo: falta revisarlo y finalizar la orden.',
             self::OrdenEsperaRepuestos => 'Cuando se aprueba un requerimiento (o un adicional) con repuestos: el almacén tiene que entregarlos o comprarlos.',
             self::OrdenParaElMecanico => 'Al mecánico de la orden, cuando le asignan una pre-orden, le aprueban o devuelven el requerimiento, o le observan el trabajo.',
+            self::TicketConOtraUnidad => 'Cuando se programa un ticket con un conductor o una carreta que no son los que la unidad tiene acoplados en equipamiento: si el cambio es de verdad, falta acoplarla y entregarle el equipamiento.',
+            self::EntregaEquipamientoPendiente => 'Cuando a una unidad ya levantada se le cambia el conductor o la carreta: falta repasar el equipamiento con quien la recibe.',
         };
     }
 
@@ -115,6 +121,8 @@ enum TipoAlerta: string
             self::OrdenPorValidar => ['operaciones'],
             self::OrdenEsperaRepuestos => ['operaciones'],
             self::OrdenParaElMecanico => ['mecanico'],
+            // El levantamiento lo hace taller, que es operaciones.
+            self::TicketConOtraUnidad, self::EntregaEquipamientoPendiente => ['operaciones'],
         };
     }
 

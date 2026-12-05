@@ -176,6 +176,31 @@ class EquipamientoDeUnidades
     }
 
     /**
+     * Qué cambió en la unidad desde su último levantamiento sin que nadie
+     * la repasara: el conductor (falta entregarle), la carreta (falta
+     * revisar la nueva) o los dos. Null si está al día o nunca se levantó.
+     *
+     * @param  EstadoUnidadEquipada  $estado
+     * @return 'ambos'|'carreta'|'conductor'|null
+     */
+    public function pendiente(array $estado, ?Acople $acople): ?string
+    {
+        if ($estado['conteo'] === null || $estado['acoplada']) {
+            return null;
+        }
+
+        $conductor = $acople?->conductor_id !== null && $estado['conteo']['conductor_id'] !== $acople->conductor_id;
+        $carreta = $estado['carreta_id'] !== null && $estado['conteo']['carreta_id'] !== $estado['carreta_id'];
+
+        return match (true) {
+            $conductor && $carreta => 'ambos',
+            $conductor => 'conductor',
+            $carreta => 'carreta',
+            default => null,
+        };
+    }
+
+    /**
      * Arma el estado de una unidad con lo de sus fierros: el tracto y la
      * carreta que jala, o uno solo de los dos.
      *

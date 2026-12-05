@@ -9,8 +9,10 @@ use App\Http\Requests\StoreConductorRequest;
 use App\Http\Requests\UpdateConductorRequest;
 use App\Models\Asistencia;
 use App\Models\Conductor;
+use App\Models\ConteoEquipamiento;
 use App\Models\User;
 use App\Models\Viaje;
+use App\Services\ActasDeEquipamiento;
 use App\Services\CalendarioAsistenciaService;
 use App\Services\ExportadorConductores;
 use App\Services\RelojOperativo;
@@ -126,6 +128,11 @@ class ConductorController extends Controller
                 ? $this->calendarioService->paraConductor($conductor, $this->anioPedido($request))
                 : null,
             'estadisticas' => $this->estadisticas($conductor, $puedeVerAsistencia),
+            // La unidad que tiene a cargo y lo que no apareció cuando entregó:
+            // solo para quien ve el equipamiento.
+            'equipamiento' => $request->user()->can('viewAny', ConteoEquipamiento::class)
+                ? app(ActasDeEquipamiento::class)->deConductor($conductor)
+                : null,
             'viajes' => $conductor->viajes()
                 // `media` evita el N+1 de `getFirstMediaUrl()` de abajo, una
                 // consulta por viaje si no se precarga.

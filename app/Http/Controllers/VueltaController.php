@@ -26,6 +26,7 @@ use App\Models\Vehiculo;
 use App\Models\Viaje;
 use App\Models\Viatico;
 use App\Models\Vuelta;
+use App\Services\AlertasDeEquipamiento;
 use App\Services\AlertasDelTicket;
 use App\Services\AsignadorVueltas;
 use App\Services\AvisoDeVuelta;
@@ -127,23 +128,26 @@ class VueltaController extends Controller
         ]);
     }
 
-    public function store(GuardarVueltaRequest $request, AlertasDelTicket $alertas): RedirectResponse
+    public function store(GuardarVueltaRequest $request, AlertasDelTicket $alertas, AlertasDeEquipamiento $equipamiento): RedirectResponse
     {
         $this->authorize('create', Vuelta::class);
 
         $vuelta = $this->programador->programar($request->datos(), $request->user());
         $alertas->programado($vuelta, $request->user());
+        $equipamiento->ticketProgramado($vuelta, $request->user());
 
         return back()->with('toast', ['type' => 'success', 'message' => "Vuelta {$vuelta->codigo} programada."]);
     }
 
-    public function update(GuardarVueltaRequest $request, Vuelta $vuelta, AlertasDelTicket $alertas): RedirectResponse
+    public function update(GuardarVueltaRequest $request, Vuelta $vuelta, AlertasDelTicket $alertas, AlertasDeEquipamiento $equipamiento): RedirectResponse
     {
         $this->authorize('update', $vuelta);
 
         $cargasAntes = $alertas->cargasDe($vuelta);
+        $unidadAntes = $equipamiento->unidadDe($vuelta);
         $this->programador->actualizar($vuelta, $request->datos(), $request->user());
         $alertas->cargasProgramadas($vuelta, $cargasAntes, $request->user());
+        $equipamiento->ticketProgramado($vuelta, $request->user(), $unidadAntes);
 
         return back()->with('toast', ['type' => 'success', 'message' => "Vuelta {$vuelta->codigo} actualizada."]);
     }

@@ -1,24 +1,19 @@
 <?php
 
 use App\Enums\EstadoEquipamiento;
-use App\Enums\Permiso;
 use App\Enums\TipoMovimientoEquipamiento;
 use App\Models\Acople;
 use App\Models\Conductor;
 use App\Models\ConteoEquipamiento;
 use App\Models\DetalleConteoEquipamiento;
-use App\Models\ItemEquipamiento;
 use App\Models\MovimientoEquipamiento;
 use App\Models\PiezaEquipamiento;
-use App\Models\User;
 use App\Models\Vehiculo;
 use App\Services\AcoplesDeUnidades;
 use App\Services\EquipamientoDeUnidades;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Testing\TestResponse;
-use Spatie\Permission\Models\Role;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\travelTo;
@@ -26,42 +21,6 @@ use function Pest\Laravel\travelTo;
 beforeEach(function (): void {
     travelTo('2026-12-05 15:00:00');
 });
-
-/** Quien levanta en base. */
-function deTaller(): User
-{
-    $rol = Role::findOrCreate('base', 'web');
-    $rol->syncPermissions([Permiso::MantenimientoVer->value, Permiso::MantenimientoEquipamiento->value]);
-
-    return User::factory()->create()->assignRole($rol);
-}
-
-function item(string $nombre): ItemEquipamiento
-{
-    return ItemEquipamiento::query()->where('nombre', $nombre)->sole();
-}
-
-/**
- * @param  array<string, array{0: int, 1: int, 2?: array<string, mixed>}>  $cosas  por nombre: cuántas hay, cuántas de esas en la carreta, y lo demás
- */
-function levantar(Vehiculo $unidad, array $cosas, string $fecha = '2026-12-01'): TestResponse
-{
-    return actingAs(deTaller())->post(route('mantenimiento.equipamiento.store', $unidad), [
-        'fecha' => $fecha,
-        'items' => collect($cosas)
-            ->map(fn (array $cosa, string $nombre): array => ['id' => item($nombre)->id, 'buenas' => $cosa[0], 'danadas' => 0, 'en_carreta' => $cosa[1], ...($cosa[2] ?? [])])
-            ->values()
-            ->all(),
-    ]);
-}
-
-/**
- * @return array<string, mixed>
- */
-function filaDe(Vehiculo $unidad, string $nombre): array
-{
-    return collect(app(EquipamientoDeUnidades::class)->paraVehiculo($unidad)['items'])->firstWhere('nombre', $nombre);
-}
 
 it('lifts the tractor and its trailer in one go, in the name of the driver who receives it', function (): void {
     $acople = Acople::factory()->create();

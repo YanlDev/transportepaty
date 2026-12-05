@@ -3,12 +3,18 @@ import {
     ArrowLeftRight,
     CalendarClock,
     ClipboardList,
+    FileDown,
     PackagePlus,
     Tag,
     Trash2,
     XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import {
+    acta,
+    firmada,
+    reporte,
+} from '@/actions/App/Http/Controllers/ActaEquipamientoController';
 import equipamiento, {
     anularMovimiento,
     darDeBaja,
@@ -144,16 +150,25 @@ export default function EquipamientoCarretaShow({
                             : 'sin levantamiento'}
                     </p>
                 </div>
-                {puedeContar && (
-                    <Button asChild>
-                        <Link href={equipamiento.levantamiento(carreta.id)}>
-                            <ClipboardList className="size-4" />
-                            {carreta.conteo_fecha
-                                ? 'Revisar de nuevo'
-                                : 'Hacer levantamiento'}
-                        </Link>
+                <div className="flex gap-2">
+                    <Button variant="outline" asChild>
+                        {/* Descarga: no es una visita de Inertia. */}
+                        <a href={reporte(carreta.id).url}>
+                            <FileDown className="size-4" />
+                            Reporte
+                        </a>
                     </Button>
-                )}
+                    {puedeContar && (
+                        <Button asChild className="flex-1">
+                            <Link href={equipamiento.levantamiento(carreta.id)}>
+                                <ClipboardList className="size-4" />
+                                {carreta.conteo_fecha
+                                    ? 'Revisar de nuevo'
+                                    : 'Hacer levantamiento'}
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             <AcopleDeUnidadCard
@@ -566,6 +581,8 @@ export default function EquipamientoCarretaShow({
                                             {[
                                                 conteo.conductor &&
                                                     `Recibió ${conteo.conductor}`,
+                                                conteo.entrego &&
+                                                    `entregó ${conteo.entrego}`,
                                                 conteo.carreta &&
                                                     carreta.tipo === 'tracto' &&
                                                     `con la carreta ${formatearPlaca(conteo.carreta)}`,
@@ -584,6 +601,23 @@ export default function EquipamientoCarretaShow({
                                                 .join(' · ')}
                                         </span>
                                     )}
+                                    {conteo.faltaron.length > 0 && (
+                                        <span className="text-xs font-medium text-red-700 dark:text-red-400">
+                                            No apareció:{' '}
+                                            {conteo.faltaron
+                                                .map(
+                                                    (f) =>
+                                                        `${f.cantidad} de ${f.item}`,
+                                                )
+                                                .join(', ')}
+                                            {conteo.entrego &&
+                                                ` · estaba a cargo de ${conteo.entrego}`}
+                                        </span>
+                                    )}
+                                    <ActaDelLevantamiento
+                                        conteo={conteo}
+                                        puedeSubir={puedeContar}
+                                    />
                                 </div>
                                 {puedeContar && (
                                     <ConfirmarBorradoDialog
@@ -733,6 +767,98 @@ function PiezaDialog({
 }
 
 /** Las fotos en miniatura; tocar una la abre entera. */
+/**
+ * El acta de un levantamiento: se descarga, se firma en papel y se vuelve a
+ * subir firmada (foto o PDF). Subir otra reemplaza la anterior.
+ */
+function ActaDelLevantamiento({
+    conteo,
+    puedeSubir,
+}: {
+    conteo: ConteoEquipamiento;
+    puedeSubir: boolean;
+}) {
+    const campo = useRef<HTMLInputElement>(null);
+    const [subiendo, setSubiendo] = useState(false);
+    const [error, setError] = useState<string>();
+    const enlace =
+        'font-medium text-primary underline-offset-4 hover:underline';
+
+    const subir = (archivo: File | undefined) => {
+        if (!archivo) {
+            return;
+        }
+
+        setError(undefined);
+        router.post(
+            firmada(conteo.id).url,
+            { archivo },
+            {
+                preserveScroll: true,
+                forceFormData: true,
+                onStart: () => setSubiendo(true),
+                onFinish: () => setSubiendo(false),
+                onError: (errores) => setError(errores.archivo),
+            },
+        );
+    };
+
+    return (
+        <div className="flex flex-col gap-1 pt-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {/* Descargas: no son visitas de Inertia. */}
+                <a href={acta(conteo.id).url} className={enlace}>
+                    Acta (PDF)
+                </a>
+                <a
+                    href={acta(conteo.id, { query: { fotos: 1 } }).url}
+                    className={enlace}
+                >
+                    Acta con fotos
+                </a>
+                {conteo.acta_firmada && (
+                    <a
+                        href={conteo.acta_firmada}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={enlace}
+                    >
+                        Ver acta firmada
+                    </a>
+                )}
+                {puedeSubir && (
+                    <>
+                        <button
+                            type="button"
+                            disabled={subiendo}
+                            onClick={() => campo.current?.click()}
+                            className={cn(enlace, 'disabled:opacity-50')}
+                        >
+                            {subiendo
+                                ? 'Subiendo…'
+                                : conteo.acta_firmada
+                                  ? 'Cambiar acta firmada'
+                                  : 'Subir acta firmada'}
+                        </button>
+                        <input
+                            ref={campo}
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="hidden"
+                            aria-label={`Acta firmada del levantamiento del ${formatearFecha(conteo.fecha)}`}
+                            onChange={(e) => {
+                                subir(e.target.files?.[0]);
+                                e.target.value = '';
+                            }}
+                        />
+                    </>
+                )}
+            </div>
+            <InputError message={error} />
+        </div>
+    );
+}
+
 function Fotos({ fotos, de }: { fotos: FotoEquipamiento[]; de: string }) {
     if (fotos.length === 0) {
         return null;

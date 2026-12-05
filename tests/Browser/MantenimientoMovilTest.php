@@ -11,9 +11,9 @@ use App\Models\LecturaKilometraje;
 use App\Models\Llanta;
 use App\Models\MovimientoEquipamiento;
 use App\Models\OrdenTrabajo;
+use App\Models\PiezaEquipamiento;
 use App\Models\PlanMantenimiento;
 use App\Models\Vehiculo;
-use App\Models\VencimientoEquipamiento;
 use App\Services\AcoplesDeUnidades;
 use App\Services\LevantamientoDeUnidad;
 use Carbon\CarbonImmutable;
@@ -293,7 +293,8 @@ it('muestra el equipamiento de un tracto con su extintor vencido y deja pasarlo 
         'cantidad' => 1,
         'fecha' => now()->toDateString(),
     ]);
-    VencimientoEquipamiento::create(['vehiculo_id' => $this->unidad->id, 'item_equipamiento_id' => $extintor->id, 'vence_el' => now()->subMonth()->toDateString()]);
+    // El extintor va por pieza: la fecha es la de la pieza, no la del ítem.
+    PiezaEquipamiento::factory()->create(['vehiculo_id' => $this->unidad->id, 'item_equipamiento_id' => $extintor->id, 'vence_el' => now()->subMonth()->toDateString()]);
 
     visit("/mantenimiento/equipamiento/{$this->unidad->id}")
         ->on()->mobile()

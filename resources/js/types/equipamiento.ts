@@ -142,8 +142,14 @@ export type ConteoEquipamiento = {
     usuario: string | null;
     /** Quien recibió la unidad en ese levantamiento. */
     conductor: string | null;
+    /** Quien la tenía hasta ese día, si no es el mismo que la recibió. */
+    entrego: string | null;
     /** La carreta que la unidad jalaba ese día. */
     carreta: string | null;
+    /** Lo que la unidad debía tener y no apareció en ese levantamiento. */
+    faltaron: { item: string; cantidad: number }[];
+    /** La foto o el PDF del acta ya firmada. */
+    acta_firmada: string | null;
     detalles: {
         item: string;
         buenas: number;
@@ -175,4 +181,28 @@ export type MovimientoEquipamiento = {
     usuario: string | null;
     anulado: boolean;
     motivo_anulacion: string | null;
+};
+
+/** Lo que no apareció en una entrega, a cargo de quien tenía la unidad. */
+export type FaltanteDeEntrega = {
+    fecha: string;
+    unidad: string;
+    item: string;
+    cantidad: number;
+    a_cargo_de: string | null;
+    recibio: string | null;
+};
+
+/** El equipamiento visto desde la ficha del conductor. */
+export type EquipamientoDeConductor = {
+    /** La unidad que tiene a cargo hoy; null si no está acoplado a ninguna. */
+    unidad: {
+        tracto_id: number;
+        tracto: string;
+        carreta: string | null;
+        desde: string;
+    } | null;
+    /** El último levantamiento en el que recibió una unidad. */
+    ultima_entrega: { conteo_id: number; fecha: string; unidad: string } | null;
+    faltantes: FaltanteDeEntrega[];
 };

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AbastecimientoController;
 use App\Http\Controllers\AcopleController;
+use App\Http\Controllers\ActaEquipamientoController;
 use App\Http\Controllers\AdicionalTramoController;
 use App\Http\Controllers\AlertaController;
 use App\Http\Controllers\Almacen\AlmacenController;
@@ -417,6 +418,12 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.equipamiento.store');
     Route::delete('mantenimiento/equipamiento/conteos/{conteo}', [EquipamientoCarretaController::class, 'destroy'])
         ->name('mantenimiento.equipamiento.destroy');
+    Route::get('mantenimiento/equipamiento/conteos/{conteo}/acta', [ActaEquipamientoController::class, 'acta'])
+        ->name('mantenimiento.equipamiento.conteos.acta');
+    Route::post('mantenimiento/equipamiento/conteos/{conteo}/acta-firmada', [ActaEquipamientoController::class, 'firmada'])
+        ->name('mantenimiento.equipamiento.conteos.firmada');
+    Route::get('mantenimiento/equipamiento/{vehiculo}/reporte', [ActaEquipamientoController::class, 'reporte'])
+        ->name('mantenimiento.equipamiento.reporte');
     Route::post('mantenimiento/equipamiento/{vehiculo}/acople', [AcopleController::class, 'store'])
         ->name('mantenimiento.equipamiento.acople.store');
     Route::post('mantenimiento/equipamiento/{vehiculo}/traslados', [EquipamientoCarretaController::class, 'trasladar'])

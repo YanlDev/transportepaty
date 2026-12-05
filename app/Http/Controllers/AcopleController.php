@@ -7,6 +7,7 @@ use App\Http\Requests\StoreAcopleRequest;
 use App\Models\ConteoEquipamiento;
 use App\Models\Vehiculo;
 use App\Services\AcoplesDeUnidades;
+use App\Services\AlertasDeEquipamiento;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 
@@ -17,13 +18,14 @@ use Illuminate\Http\RedirectResponse;
  */
 class AcopleController extends Controller
 {
-    public function store(StoreAcopleRequest $request, Vehiculo $vehiculo, AcoplesDeUnidades $acoples): RedirectResponse
+    public function store(StoreAcopleRequest $request, Vehiculo $vehiculo, AcoplesDeUnidades $acoples, AlertasDeEquipamiento $alertas): RedirectResponse
     {
         $this->authorize('create', ConteoEquipamiento::class);
 
         abort_unless($vehiculo->tipo === TipoVehiculo::Tracto, 404);
 
         $datos = $request->validated();
+        $pendienteAntes = $alertas->pendienteDe($vehiculo);
 
         $acople = $acoples->cambiar(
             $vehiculo,
@@ -33,6 +35,8 @@ class AcopleController extends Controller
             $datos['nota'] ?? null,
             $request->user()?->id,
         )?->load(['carreta:id,placa', 'conductor:id,nombres,apellidos']);
+
+        $alertas->unidadAcoplada($vehiculo, $pendienteAntes, $request->user());
 
         return back()->with('toast', [
             'type' => 'success',

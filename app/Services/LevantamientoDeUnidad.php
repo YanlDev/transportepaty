@@ -130,6 +130,8 @@ class LevantamientoDeUnidad
                 'vehiculo_id' => $vehiculo->id,
                 'carreta_id' => $estado['carreta_id'],
                 'conductor_id' => $acople?->conductor_id,
+                // Quien la tenía: el que recibió en el levantamiento anterior.
+                'conductor_anterior_id' => $estado['conteo']['conductor_id'] ?? null,
                 'acople_id' => $acople?->id,
                 'fecha' => $datos['fecha'],
                 'observacion' => $datos['observacion'] ?? null,
@@ -210,6 +212,9 @@ class LevantamientoDeUnidad
                 'item_equipamiento_id' => $fila['id'],
                 'buenas' => $hallado['buenas'],
                 'danadas' => $hallado['danadas'],
+                // Lo que la unidad debía tener y no apareció (sin repetir lo
+                // que el levantamiento anterior ya había dado por perdido).
+                'faltaron' => $esPrincipal ? max(0, $fila['asignado'] - $fila['sin_explicar'] - $enCarreta - $enTracto) : 0,
                 'nota' => $esPrincipal ? ($item['nota'] ?? null) : null,
                 'fotos_de_id' => $esPrincipal && $fotos === [] && $enCarreta + $enTracto > 0 ? $anterior?->id : null,
             ]);

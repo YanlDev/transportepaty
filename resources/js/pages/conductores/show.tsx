@@ -4,11 +4,13 @@ import conductores, {
 } from '@/actions/App/Http/Controllers/ConductorController';
 import { ConductorAsistencia } from '@/components/conductores/conductor-asistencia';
 import { ConductorDocumentos } from '@/components/conductores/conductor-documentos';
+import { ConductorEquipamiento } from '@/components/conductores/conductor-equipamiento';
 import { ConductorIdentidad } from '@/components/conductores/conductor-identidad';
 import { ConductorIndicadores } from '@/components/conductores/conductor-indicadores';
 import { ConductorResumenDocumentos } from '@/components/conductores/conductor-resumen-documentos';
 import { ConductorViajes } from '@/components/conductores/conductor-viajes';
 import { usePermisos } from '@/hooks/use-permisos';
+import type { EquipamientoDeConductor } from '@/types/equipamiento';
 import type {
     AsistenciaCalendarioAnual,
     Conductor,
@@ -25,6 +27,8 @@ type Props = {
     /** Null para quien no puede ver asistencia: la sección no se muestra. */
     asistencia: AsistenciaCalendarioAnual | null;
     estadisticas: ConductorEstadisticas;
+    /** Null para quien no ve el equipamiento: la tarjeta no se muestra. */
+    equipamiento: EquipamientoDeConductor | null;
     viajes: ConductorViajeItem[];
 };
 
@@ -40,6 +44,7 @@ export default function ConductorShow({
     tiposDocumento,
     asistencia,
     estadisticas,
+    equipamiento,
     viajes: viajesRecientes,
 }: Props) {
     const { puede } = usePermisos();
@@ -75,7 +80,12 @@ export default function ConductorShow({
                     viajes={viajesRecientes}
                     nombreConductor={conductor.nombre_completo}
                 />
-                <ConductorResumenDocumentos ranuras={ranuras} />
+                <div className="flex flex-col gap-4">
+                    <ConductorResumenDocumentos ranuras={ranuras} />
+                    {equipamiento && (
+                        <ConductorEquipamiento equipamiento={equipamiento} />
+                    )}
+                </div>
             </div>
 
             {asistencia && (

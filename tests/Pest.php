@@ -2,14 +2,18 @@
 
 use App\Enums\Permiso;
 use App\Enums\RolBase;
+use App\Models\ItemEquipamiento;
 use App\Models\Ruta;
 use App\Models\User;
+use App\Models\Vehiculo;
+use App\Services\EquipamientoDeUnidades;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -201,4 +205,40 @@ function fingirSol(string $token, bool $loginAcepta = true, array $api = []): vo
             ),
         };
     });
+}
+
+/** Quien levanta el equipamiento en base. */
+function deTaller(): User
+{
+    $rol = Role::findOrCreate('base', 'web');
+    $rol->syncPermissions([Permiso::MantenimientoVer->value, Permiso::MantenimientoEquipamiento->value]);
+
+    return User::factory()->create()->assignRole($rol);
+}
+
+function item(string $nombre): ItemEquipamiento
+{
+    return ItemEquipamiento::query()->where('nombre', $nombre)->sole();
+}
+
+/**
+ * @param  array<string, array{0: int, 1: int, 2?: array<string, mixed>}>  $cosas  por nombre: cuántas hay, cuántas de esas en la carreta, y lo demás
+ */
+function levantar(Vehiculo $unidad, array $cosas, string $fecha = '2026-12-01'): TestResponse
+{
+    return test()->actingAs(deTaller())->post(route('mantenimiento.equipamiento.store', $unidad), [
+        'fecha' => $fecha,
+        'items' => collect($cosas)
+            ->map(fn (array $cosa, string $nombre): array => ['id' => item($nombre)->id, 'buenas' => $cosa[0], 'danadas' => 0, 'en_carreta' => $cosa[1], ...($cosa[2] ?? [])])
+            ->values()
+            ->all(),
+    ]);
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function filaDe(Vehiculo $unidad, string $nombre): array
+{
+    return collect(app(EquipamientoDeUnidades::class)->paraVehiculo($unidad)['items'])->firstWhere('nombre', $nombre);
 }

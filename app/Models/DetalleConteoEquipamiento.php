@@ -19,13 +19,14 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property int $item_equipamiento_id
  * @property int $buenas
  * @property int $danadas
+ * @property int $faltaron Cuántas debía tener la unidad y no se encontraron ese día.
  * @property string|null $nota
  * @property int|null $fotos_de_id El detalle cuyas fotos siguen valiendo: estaba igual.
  * @property-read ItemEquipamiento $item
  * @property-read DetalleConteoEquipamiento|null $fotosDe
  * @property-read ConteoEquipamiento $conteo
  */
-#[Fillable(['conteo_equipamiento_id', 'vehiculo_id', 'item_equipamiento_id', 'buenas', 'danadas', 'nota', 'fotos_de_id'])]
+#[Fillable(['conteo_equipamiento_id', 'vehiculo_id', 'item_equipamiento_id', 'buenas', 'danadas', 'faltaron', 'nota', 'fotos_de_id'])]
 class DetalleConteoEquipamiento extends Model implements HasMedia
 {
     use InteractsWithMedia, RegistraHistorial;
@@ -73,6 +74,7 @@ class DetalleConteoEquipamiento extends Model implements HasMedia
         return [
             'buenas' => 'integer',
             'danadas' => 'integer',
+            'faltaron' => 'integer',
         ];
     }
 }
