@@ -16,6 +16,7 @@ use App\Models\SalidaAlmacen;
 use App\Models\UbicacionAlmacen;
 use App\Models\ValeCompra;
 use App\Services\ExportadorAlmacen;
+use App\Services\ReingresosDeEquipamiento;
 use App\Services\RelojOperativo;
 use App\Services\ReposicionesDeEquipamiento;
 use App\Services\RepuestosDeOrden;
@@ -38,18 +39,23 @@ class AlmacenController extends Controller
         private readonly ReposicionesDeEquipamiento $reposiciones,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, ReingresosDeEquipamiento $reingresos): Response
     {
         $this->authorize('viewAny', Articulo::class);
 
         $veCostos = $this->veCostos($request->user());
         $filtros = $this->filtros($request);
 
-        $articulos = $this->consulta($filtros)
+        $pagina = $this->consulta($filtros)
             ->with(['categoria', 'ubicacion'])
             ->orderBy('nombre')
             ->paginate(30)
-            ->withQueryString()
+            ->withQueryString();
+
+        // Cuánto del stock de cada uno lo devolvió una unidad (segunda mano).
+        $segundaMano = $reingresos->segundaMano(array_values($pagina->pluck('id')->all()));
+
+        $articulos = $pagina
             ->through(fn (Articulo $articulo): array => [
                 'id' => $articulo->id,
                 'codigo' => $articulo->codigo,
@@ -61,6 +67,7 @@ class AlmacenController extends Controller
                 'ubicacion' => $articulo->ubicacion?->nombre,
                 'stock' => (float) $articulo->stock,
                 'stock_minimo' => $articulo->stock_minimo === null ? null : (float) $articulo->stock_minimo,
+                'segunda_mano' => $segundaMano[$articulo->id] ?? 0.0,
                 'bajo_minimo' => $articulo->estaBajoMinimo(),
                 'a_pedido' => $articulo->esAPedido(),
                 'activo' => $articulo->activo,

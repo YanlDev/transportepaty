@@ -21,7 +21,8 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * Lo que entra al almacén. Una compra trae su comprobante tal cual (moneda,
  * IGV, totales) y además lo que vale para el kardex: en soles y, si es
  * factura, sin IGV. Una devolución es lo que vuelve de un vale, al mismo
- * costo con que salió.
+ * costo con que salió. Un reingreso es equipamiento usado que devuelve una
+ * unidad: entra sin costo, porque ya se pagó cuando se compró.
  *
  * @property int $id
  * @property TipoIngreso $tipo
@@ -43,6 +44,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string $total
  * @property string $costo_total
  * @property int|null $salida_almacen_id
+ * @property int|null $vehiculo_id La unidad que devolvió lo que entra, en un reingreso.
  * @property string|null $observacion
  * @property int|null $user_id
  * @property Carbon|null $anulado_at
@@ -50,6 +52,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string|null $motivo_anulacion
  * @property-read Proveedor|null $proveedor
  * @property-read SalidaAlmacen|null $salida
+ * @property-read Vehiculo|null $vehiculo
  */
 #[Fillable([
     'tipo',
@@ -71,6 +74,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'total',
     'costo_total',
     'salida_almacen_id',
+    'vehiculo_id',
     'observacion',
     'user_id',
     'anulado_at',
@@ -121,6 +125,10 @@ class IngresoAlmacen extends Model implements HasMedia
             return $this->numero().' · Dev. '.($this->salida?->numero() ?? '');
         }
 
+        if ($this->tipo === TipoIngreso::Reingreso) {
+            return $this->numero().' · Reingreso '.($this->vehiculo->placa ?? '');
+        }
+
         return $this->serie_numero !== null && $this->tipo_comprobante !== null
             ? "{$this->tipo_comprobante->abreviatura()} {$this->serie_numero}"
             : $this->numero();
@@ -160,6 +168,16 @@ class IngresoAlmacen extends Model implements HasMedia
     public function salida(): BelongsTo
     {
         return $this->belongsTo(SalidaAlmacen::class, 'salida_almacen_id');
+    }
+
+    /**
+     * La unidad que devolvió el equipamiento, en un reingreso.
+     *
+     * @return BelongsTo<Vehiculo, $this>
+     */
+    public function vehiculo(): BelongsTo
+    {
+        return $this->belongsTo(Vehiculo::class)->withTrashed();
     }
 
     /**

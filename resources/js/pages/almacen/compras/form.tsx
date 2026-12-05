@@ -26,7 +26,11 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { errorDeLinea, opcionesArticulo } from '@/lib/almacen';
+import {
+    errorDeLinea,
+    formatearCantidad,
+    opcionesArticulo,
+} from '@/lib/almacen';
 import { formatearPlaca } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
@@ -598,6 +602,23 @@ export default function CompraForm({
                                                     ? 'Si no está en el catálogo, créalo con «Artículo nuevo».'
                                                     : 'Si no está en el catálogo, pide al almacén que lo registre.'}
                                         </p>
+                                        {/* Lo que devolvió una unidad se
+                                            entrega antes de comprar otro. */}
+                                        {!linea.es_servicio &&
+                                            articulo &&
+                                            articulo.segunda_mano > 0 && (
+                                                <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                                                    Hay{' '}
+                                                    {formatearCantidad(
+                                                        articulo.segunda_mano,
+                                                        articulo.unidad,
+                                                    )}{' '}
+                                                    de segunda mano en el
+                                                    almacén (lo devolvió una
+                                                    unidad): entrégalo antes de
+                                                    comprar otro.
+                                                </p>
+                                            )}
                                         <InputError
                                             message={
                                                 errorDeLinea(

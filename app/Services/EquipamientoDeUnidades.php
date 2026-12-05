@@ -367,7 +367,8 @@ class EquipamientoDeUnidades
                     + $vales['cantidad']
                     + (int) $llegan->sum('cantidad')
                     - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Traslado)->sum('cantidad')
-                    - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Baja)->sum('cantidad'));
+                    - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Baja)->sum('cantidad')
+                    - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Reingreso)->sum('cantidad'));
 
                 $detalle = $conteo?->detalles->first(fn (DetalleConteoEquipamiento $detalle): bool => $detalle->item_equipamiento_id === $item->id && $detalle->vehiculo_id === $id);
                 $contado = $conteo !== null && $detalle !== null;

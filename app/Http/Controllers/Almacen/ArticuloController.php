@@ -14,6 +14,7 @@ use App\Models\MovimientoAlmacen;
 use App\Models\UbicacionAlmacen;
 use App\Models\Vehiculo;
 use App\Services\ExportadorAlmacen;
+use App\Services\ReingresosDeEquipamiento;
 use App\Services\RelojOperativo;
 use App\Services\SincronizadorPermisos;
 use Illuminate\Http\RedirectResponse;
@@ -130,6 +131,8 @@ class ArticuloController extends Controller
                 'stock' => (float) $articulo->stock,
                 'stock_minimo' => $articulo->stock_minimo === null ? null : (float) $articulo->stock_minimo,
                 'bajo_minimo' => $articulo->estaBajoMinimo(),
+                // Lo que devolvieron las unidades y sigue en el almacén.
+                'segunda_mano' => app(ReingresosDeEquipamiento::class)->segundaMano([$articulo->id])[$articulo->id] ?? 0.0,
                 'costo_promedio' => $this->costo($veCostos, $articulo->costo_promedio),
                 'valor' => $this->costo($veCostos, $articulo->valor),
             ],

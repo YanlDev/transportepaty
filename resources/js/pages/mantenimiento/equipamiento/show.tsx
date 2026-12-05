@@ -6,6 +6,7 @@ import {
     FileDown,
     PackagePlus,
     Tag,
+    Undo2,
     Trash2,
     XCircle,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
 import equipamiento, {
     anularMovimiento,
     darDeBaja,
+    reingresar,
     trasladar,
     vencimiento,
 } from '@/actions/App/Http/Controllers/EquipamientoCarretaController';
@@ -56,6 +58,7 @@ import type {
     MovimientoEquipamiento,
     OpcionesDeAcople,
     PendienteDeUnidad,
+    PiezaEnAlmacen,
     PiezaEquipamiento,
 } from '@/types/equipamiento';
 
@@ -80,6 +83,8 @@ type Props = {
             en_compra: string | null;
         }
     >;
+    /** Las piezas con código que están en el almacén, por id de ítem. */
+    piezasEnAlmacen: Record<number, PiezaEnAlmacen[]>;
     conteos: ConteoEquipamiento[];
     movimientos: MovimientoEquipamiento[];
     /** Las demás unidades, para los traslados. */
@@ -89,7 +94,7 @@ type Props = {
 };
 
 type Accion = {
-    tipo: 'traslado' | 'baja' | 'vencimiento' | 'reposicion';
+    tipo: 'traslado' | 'baja' | 'reingreso' | 'vencimiento' | 'reposicion';
     item: ItemCarreta;
 };
 
@@ -97,7 +102,8 @@ type Accion = {
  * La ficha de equipamiento de una unidad: lo que tiene frente a lo que debe
  * llevar, con sus fotos y vencimientos, y de dónde salió cada cosa. Lo nuevo
  * llega del almacén con un vale a nombre de la unidad; acá se hace el
- * levantamiento, se pasa a otra unidad y se da de baja.
+ * levantamiento, se pasa a otra unidad, se devuelve al almacén lo que
+ * todavía sirve y se da de baja lo que no.
  */
 export default function EquipamientoCarretaShow({
     carreta,
@@ -107,6 +113,7 @@ export default function EquipamientoCarretaShow({
     pendiente,
     fotos,
     reposiciones,
+    piezasEnAlmacen,
     conteos,
     movimientos,
     unidades,
@@ -347,6 +354,43 @@ export default function EquipamientoCarretaShow({
                                                 ` (${item.sin_codigo})`}
                                         </Button>
                                     )}
+                                    {/* Si lo que llegó es una pieza que otra
+                                        unidad devolvió, ya tiene su código. */}
+                                    {puedeContar &&
+                                        item.sin_codigo > 0 &&
+                                        (piezasEnAlmacen[item.id] ?? []).map(
+                                            (una) => (
+                                                <Button
+                                                    key={una.id}
+                                                    variant="outline"
+                                                    size="sm"
+                                                    title={
+                                                        una.vino_de
+                                                            ? `Volvió al almacén desde ${formatearPlaca(una.vino_de)}`
+                                                            : 'Está en el almacén'
+                                                    }
+                                                    onClick={() =>
+                                                        router.post(
+                                                            piezas.store(
+                                                                carreta.id,
+                                                            ).url,
+                                                            {
+                                                                item_equipamiento_id:
+                                                                    item.id,
+                                                                pieza_equipamiento_id:
+                                                                    una.id,
+                                                            },
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    <Undo2 className="size-3.5" />
+                                                    Es la {una.codigo}
+                                                </Button>
+                                            ),
+                                        )}
                                 </div>
                             )}
                         {reposiciones[item.id] ? (
@@ -425,6 +469,19 @@ export default function EquipamientoCarretaShow({
                                                 size="sm"
                                                 onClick={() =>
                                                     setAccion({
+                                                        tipo: 'reingreso',
+                                                        item,
+                                                    })
+                                                }
+                                            >
+                                                <Undo2 className="size-3.5" />
+                                                Devolver al almacén
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setAccion({
                                                         tipo: 'baja',
                                                         item,
                                                     })
@@ -459,7 +516,7 @@ export default function EquipamientoCarretaShow({
 
             <section className="flex flex-col gap-3">
                 <h2 className="font-medium">
-                    Traslados, bajas y saldo inicial
+                    Traslados, devoluciones, bajas y saldo inicial
                 </h2>
                 {movimientos.length === 0 ? (
                     <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
@@ -887,8 +944,9 @@ function Fotos({ fotos, de }: { fotos: FotoEquipamiento[]; de: string }) {
 }
 
 /**
- * Pasar a otra unidad, dar de baja o anotar el vencimiento de un ítem. Los
- * dos primeros salen de lo asignado; el servidor no deja sacar más.
+ * Pasar a otra unidad, devolver al almacén, dar de baja o anotar el
+ * vencimiento de un ítem. Los tres primeros salen de lo asignado; el servidor
+ * no deja sacar más.
  */
 function AccionDialog({
     accion,
@@ -987,7 +1045,9 @@ function AccionDialog({
         post(
             tipo === 'traslado'
                 ? trasladar(origenId).url
-                : darDeBaja(origenId).url,
+                : tipo === 'reingreso'
+                  ? reingresar(origenId).url
+                  : darDeBaja(origenId).url,
             opciones,
         );
     };
@@ -995,6 +1055,7 @@ function AccionDialog({
     const titulo = {
         traslado: 'Pasar a otra unidad',
         baja: 'Dar de baja',
+        reingreso: 'Devolver al almacén',
         vencimiento: 'Fecha de vencimiento',
         reposicion: 'Pedir reposición al almacén',
     }[tipo];
@@ -1082,6 +1143,14 @@ function AccionDialog({
                         </div>
                     ) : (
                         <>
+                            {tipo === 'reingreso' && (
+                                <p className="text-xs text-muted-foreground">
+                                    Solo lo que todavía sirve: entra al stock
+                                    del almacén como segunda mano, para
+                                    entregarlo a otra unidad antes de comprar.
+                                    Lo que ya no sirve se da de baja.
+                                </p>
+                            )}
                             {!item.por_pieza && origenes.length > 1 && (
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="equipo-origen">

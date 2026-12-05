@@ -15,6 +15,7 @@ enum TipoMovimientoAlmacen: string
     case SaldoInicial = 'saldo_inicial';
     case Compra = 'compra';
     case Devolucion = 'devolucion';
+    case Reingreso = 'reingreso';
     case AjusteEntrada = 'ajuste_entrada';
     case Salida = 'salida';
     case AjusteSalida = 'ajuste_salida';
@@ -25,6 +26,7 @@ enum TipoMovimientoAlmacen: string
             self::SaldoInicial => 'Saldo inicial',
             self::Compra => 'Compra',
             self::Devolucion => 'Devolución',
+            self::Reingreso => 'Reingreso de unidad (usado)',
             self::AjusteEntrada => 'Sobrante de inventario',
             self::Salida => 'Salida',
             self::AjusteSalida => 'Faltante de inventario',
@@ -33,7 +35,7 @@ enum TipoMovimientoAlmacen: string
 
     public function esEntrada(): bool
     {
-        return in_array($this, [self::SaldoInicial, self::Compra, self::Devolucion, self::AjusteEntrada], true);
+        return in_array($this, [self::SaldoInicial, self::Compra, self::Devolucion, self::Reingreso, self::AjusteEntrada], true);
     }
 
     /**
@@ -47,7 +49,7 @@ enum TipoMovimientoAlmacen: string
         return match ($this) {
             self::SaldoInicial => '16',
             self::Compra => '02',
-            self::Devolucion => '24',
+            self::Devolucion, self::Reingreso => '24',
             self::Salida => '10',
             self::AjusteEntrada, self::AjusteSalida => '28',
         };

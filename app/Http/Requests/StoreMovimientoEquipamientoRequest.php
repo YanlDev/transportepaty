@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\ItemEquipamiento;
 use App\Models\PiezaEquipamiento;
 use App\Models\Vehiculo;
+use App\Rules\FechaDelAlmacen;
 use App\Services\EquipamientoDeUnidades;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,9 +13,10 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Pasar equipamiento de una unidad a otra, o darlo de baja. En los dos casos
- * sale de lo que la unidad tiene asignado: no se puede mover ni dar de baja
- * más de lo que tiene. La baja dice por qué.
+ * Pasar equipamiento de una unidad a otra, devolverlo al almacén o darlo de
+ * baja. En los tres casos sale de lo que la unidad tiene asignado: no se
+ * puede sacar más de lo que tiene. La baja dice por qué; lo que vuelve al
+ * almacén entra a su kardex, así que su fecha es del mes abierto.
  */
 class StoreMovimientoEquipamientoRequest extends FormRequest
 {
@@ -29,16 +31,17 @@ class StoreMovimientoEquipamientoRequest extends FormRequest
     public function rules(): array
     {
         $esTraslado = $this->routeIs('mantenimiento.equipamiento.traslados.store');
+        $esReingreso = $this->routeIs('mantenimiento.equipamiento.reingresos.store');
 
         return [
             'item_equipamiento_id' => ['required', 'integer', Rule::exists('items_equipamiento', 'id')->where('activo', true)],
             'cantidad' => ['required', 'integer', 'min:1', 'max:999'],
             'pieza_equipamiento_id' => ['nullable', 'integer'],
-            'fecha' => ['required', 'date', 'before_or_equal:today'],
+            'fecha' => ['required', 'date', $esReingreso ? new FechaDelAlmacen : 'before_or_equal:today'],
             'vehiculo_destino_id' => $esTraslado
                 ? ['required', 'integer', Rule::exists('vehiculos', 'id')->whereNull('deleted_at')]
                 : ['prohibited'],
-            'motivo' => $esTraslado
+            'motivo' => $esTraslado || $esReingreso
                 ? ['nullable', 'string', 'max:500']
                 : ['required', 'string', 'min:5', 'max:500'],
         ];

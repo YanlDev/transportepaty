@@ -166,7 +166,7 @@ export type ConteoEquipamiento = {
 /** Un saldo inicial, un traslado o una baja de equipamiento de la unidad. */
 export type MovimientoEquipamiento = {
     id: number;
-    tipo: 'saldo_inicial' | 'traslado' | 'baja';
+    tipo: 'saldo_inicial' | 'traslado' | 'baja' | 'reingreso';
     tipo_label: string;
     item: string;
     /** El código de la pieza que se movió, si el ítem va por pieza. */
@@ -205,4 +205,13 @@ export type EquipamientoDeConductor = {
     /** El último levantamiento en el que recibió una unidad. */
     ultima_entrega: { conteo_id: number; fecha: string; unidad: string } | null;
     faltantes: FaltanteDeEntrega[];
+};
+
+/** Una pieza con código que una unidad devolvió y sigue en el almacén. */
+export type PiezaEnAlmacen = {
+    id: number;
+    codigo: string;
+    descripcion: string | null;
+    /** La placa de la unidad que la devolvió. */
+    vino_de: string | null;
 };

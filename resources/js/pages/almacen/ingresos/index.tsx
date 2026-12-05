@@ -21,7 +21,7 @@ import {
 import { useFiltros } from '@/hooks/use-filtros';
 import { usePermisos } from '@/hooks/use-permisos';
 import { formatearMonto } from '@/lib/almacen';
-import { formatearFecha, formatearSoles } from '@/lib/format';
+import { formatearFecha, formatearPlaca, formatearSoles } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { IngresoCabecera, ProveedorElegible } from '@/types/almacen';
 import type { Paginator } from '@/types/fleet';
@@ -95,11 +95,15 @@ export default function IngresosIndex({
                 <FiltroSelect
                     valor={filtros.tipo || null}
                     onCambio={(valor) => aplicar({ tipo: valor ?? '' })}
-                    todos="Compras y devoluciones"
+                    todos="Todo lo que entró"
                     etiqueta="Tipo"
                     opciones={[
                         { value: 'compra', label: 'Compras' },
                         { value: 'devolucion', label: 'Devoluciones' },
+                        {
+                            value: 'reingreso',
+                            label: 'Reingresos de unidades',
+                        },
                     ]}
                 />
             </div>
@@ -162,14 +166,18 @@ export default function IngresosIndex({
                                             {formatearFecha(ingreso.fecha)}
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap">
-                                            {ingreso.tipo === 'devolucion'
-                                                ? 'Devolución'
-                                                : `${ingreso.comprobante_tipo ?? ''} ${ingreso.serie_numero ?? ''}`}
+                                            {ingreso.tipo === 'compra'
+                                                ? `${ingreso.comprobante_tipo ?? ''} ${ingreso.serie_numero ?? ''}`
+                                                : ingreso.tipo_label}
                                         </TableCell>
                                         <TableCell>
                                             {ingreso.proveedor ??
                                                 ingreso.salida ??
-                                                '—'}
+                                                (ingreso.vehiculo
+                                                    ? formatearPlaca(
+                                                          ingreso.vehiculo,
+                                                      )
+                                                    : '—')}
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
                                             {ingreso.lineas}

@@ -518,6 +518,11 @@ function Stock({ articulo }: { articulo: ArticuloStock }) {
             )}
         >
             {formatearCantidad(articulo.stock, articulo.unidad)}
+            {articulo.segunda_mano > 0 && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                    {formatearCantidad(articulo.segunda_mano)} de segunda mano
+                </span>
+            )}
         </span>
     );
 }

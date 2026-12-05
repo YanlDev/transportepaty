@@ -430,6 +430,8 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.equipamiento.traslados.store');
     Route::post('mantenimiento/equipamiento/{vehiculo}/bajas', [EquipamientoCarretaController::class, 'darDeBaja'])
         ->name('mantenimiento.equipamiento.bajas.store');
+    Route::post('mantenimiento/equipamiento/{vehiculo}/reingresos', [EquipamientoCarretaController::class, 'reingresar'])
+        ->name('mantenimiento.equipamiento.reingresos.store');
     Route::put('mantenimiento/equipamiento/{vehiculo}/vencimientos', [EquipamientoCarretaController::class, 'vencimiento'])
         ->name('mantenimiento.equipamiento.vencimientos.update');
     Route::post('mantenimiento/equipamiento/{vehiculo}/piezas', [PiezaEquipamientoController::class, 'store'])

@@ -7,6 +7,7 @@ import ingresos, {
     reemplazarComprobante,
 } from '@/actions/App/Http/Controllers/Almacen/IngresoAlmacenController';
 import salidas from '@/actions/App/Http/Controllers/Almacen/SalidaAlmacenController';
+import { show as equipamientoDeUnidad } from '@/actions/App/Http/Controllers/EquipamientoCarretaController';
 import { migasAlmacen } from '@/components/almacen/almacen-nav';
 import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { CompletarComprobante } from '@/components/almacen/completar-comprobante';
@@ -43,6 +44,7 @@ import {
 import {
     formatearFecha,
     formatearFechaHora,
+    formatearPlaca,
     formatearSoles,
 } from '@/lib/format';
 import type { IngresoDetalle } from '@/types/almacen';
@@ -91,7 +93,9 @@ export default function IngresoShow({
                 descripcion={
                     compra
                         ? `${ingreso.comprobante_pendiente ? 'Sin comprobante todavía' : `${ingreso.comprobante_tipo ?? ''} ${ingreso.serie_numero ?? ''}`} · ${ingreso.proveedor ?? ''}`
-                        : `Vuelve del pedido ${ingreso.salida ?? ''}`
+                        : ingreso.tipo === 'reingreso'
+                          ? `Segunda mano: lo devolvió ${ingreso.vehiculo ? formatearPlaca(ingreso.vehiculo) : 'una unidad'}`
+                          : `Vuelve del pedido ${ingreso.salida ?? ''}`
                 }
                 icono={ArrowDownToLine}
                 acciones={
@@ -191,6 +195,19 @@ export default function IngresoShow({
                             {ingreso.precios_con_igv ? 'Con IGV' : 'Sin IGV'}
                         </Dato>
                     </>
+                ) : ingreso.tipo === 'reingreso' ? (
+                    <Dato titulo="Unidad que lo devolvió">
+                        {ingreso.vehiculo_id && ingreso.vehiculo ? (
+                            <Link
+                                href={equipamientoDeUnidad(ingreso.vehiculo_id)}
+                                className="text-primary hover:underline"
+                            >
+                                {formatearPlaca(ingreso.vehiculo)}
+                            </Link>
+                        ) : (
+                            '—'
+                        )}
+                    </Dato>
                 ) : (
                     <Dato titulo="Pedido de compra">
                         {ingreso.salida_id ? (

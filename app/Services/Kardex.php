@@ -25,7 +25,8 @@ use Illuminate\Validation\ValidationException;
  * artículo en orden de fecha y de registro:
  *
  * - una entrada suma su cantidad y su costo (una compra, el que dice el
- *   comprobante; una devolución, el mismo con que salió);
+ *   comprobante; una devolución, el mismo con que salió; lo usado que
+ *   devuelve una unidad, cero: ya se pagó cuando se compró);
  * - una salida se lleva el costo promedio de ese momento, y si vacía el
  *   stock se lleva el valor que queda entero, para que no sobren céntimos.
  *
@@ -48,7 +49,11 @@ class Kardex
     public function registrarIngreso(IngresoAlmacen $ingreso, ?int $userId = null): void
     {
         $ingreso->loadMissing(['detalles', 'salida']);
-        $tipo = $ingreso->tipo === TipoIngreso::Devolucion ? TipoMovimientoAlmacen::Devolucion : TipoMovimientoAlmacen::Compra;
+        $tipo = match ($ingreso->tipo) {
+            TipoIngreso::Devolucion => TipoMovimientoAlmacen::Devolucion,
+            TipoIngreso::Reingreso => TipoMovimientoAlmacen::Reingreso,
+            TipoIngreso::Compra => TipoMovimientoAlmacen::Compra,
+        };
 
         foreach ($ingreso->detalles as $detalle) {
             $this->crearMovimiento($detalle, [
@@ -60,7 +65,7 @@ class Kardex
                 'costo_unitario' => $detalle->costo_unitario,
                 'costo_total' => $detalle->costo_total,
                 'proveedor_id' => $ingreso->proveedor_id,
-                'vehiculo_id' => $ingreso->salida?->vehiculo_id,
+                'vehiculo_id' => $ingreso->vehiculo_id ?? $ingreso->salida?->vehiculo_id,
                 'orden_trabajo_id' => $ingreso->salida?->orden_trabajo_id,
                 'user_id' => $userId,
             ]);

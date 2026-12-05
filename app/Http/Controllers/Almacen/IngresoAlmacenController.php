@@ -27,6 +27,7 @@ use App\Services\FileUploadService;
 use App\Services\Kardex;
 use App\Services\PeriodoAlmacen;
 use App\Services\RecepcionDeCompra;
+use App\Services\ReingresosDeEquipamiento;
 use App\Services\RelojOperativo;
 use App\Services\UsoDeVale;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +66,7 @@ class IngresoAlmacenController extends Controller
         ];
 
         $ingresos = IngresoAlmacen::query()
-            ->with(['proveedor', 'salida', 'user:id,name'])
+            ->with(['proveedor', 'salida', 'vehiculo:id,placa', 'user:id,name'])
             ->withCount('detalles')
             ->when($filtros['buscar'] !== '', function ($query) use ($filtros): void {
                 $texto = $filtros['buscar'];
@@ -304,7 +305,7 @@ class IngresoAlmacenController extends Controller
         $this->authorize('view', $ingreso);
 
         $veCostos = $this->veCostos($request->user());
-        $ingreso->load(['proveedor', 'salida', 'user:id,name', 'anuladoPor:id,name', 'detalles.articulo', 'media']);
+        $ingreso->load(['proveedor', 'salida', 'vehiculo:id,placa', 'user:id,name', 'anuladoPor:id,name', 'detalles.articulo', 'media']);
         $archivo = $ingreso->getFirstMedia('comprobante');
 
         return Inertia::render('almacen/ingresos/show', [
@@ -377,10 +378,19 @@ class IngresoAlmacenController extends Controller
         return $archivo->toInlineResponse($request);
     }
 
-    public function anular(AnularDocumentoRequest $request, IngresoAlmacen $ingreso): RedirectResponse
+    public function anular(AnularDocumentoRequest $request, IngresoAlmacen $ingreso, ReingresosDeEquipamiento $reingresos): RedirectResponse
     {
         $this->authorize('anular', $ingreso);
         PeriodoAlmacen::exigirAbierto($ingreso->fecha);
+
+        // Lo que devolvió una unidad vuelve a ella: se deshacen los dos lados.
+        $reingreso = $ingreso->tipo === TipoIngreso::Reingreso ? $reingresos->delIngreso($ingreso) : null;
+
+        if ($reingreso !== null) {
+            $reingresos->anular($reingreso, $request->user()?->id, (string) $request->validated('motivo'));
+
+            return back()->with('toast', ['type' => 'success', 'message' => "Reingreso {$ingreso->numero()} anulado: lo devuelto volvió a {$ingreso->vehiculo?->placa}."]);
+        }
 
         if (Llanta::query()->whereIn('detalle_ingreso_id', $ingreso->detalles()->select('id'))->exists()) {
             throw ValidationException::withMessages(['motivo' => 'Las llantas de esta recepción ya tienen código: quítaselo primero desde Llantas en almacén.']);
@@ -422,6 +432,9 @@ class IngresoAlmacenController extends Controller
             'total' => $this->costo($veCostos, $ingreso->total),
             'costo_total' => $this->costo($veCostos, $ingreso->costo_total),
             'salida' => $ingreso->salida?->numero(),
+            // En un reingreso: la unidad que devolvió el equipamiento.
+            'vehiculo' => $ingreso->vehiculo?->placa,
+            'vehiculo_id' => $ingreso->vehiculo_id,
             'usuario' => $ingreso->user?->name,
             'registrado' => $ingreso->created_at?->toIso8601String(),
             'anulado' => $ingreso->estaAnulado(),

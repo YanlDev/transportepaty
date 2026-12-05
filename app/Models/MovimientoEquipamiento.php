@@ -11,8 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Un cambio en el equipamiento de una unidad que no pasa por el almacén: su
- * saldo inicial, un traslado a otra unidad o una baja. No se borra: se anula.
+ * Un cambio en el equipamiento de una unidad que no es una entrega del
+ * almacén: su saldo inicial, un traslado a otra unidad, una baja o lo que
+ * devuelve al almacén. No se borra: se anula.
  *
  * @property int $id
  * @property int $vehiculo_id
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $fecha
  * @property int|null $vehiculo_destino_id
  * @property int|null $conteo_equipamiento_id
+ * @property int|null $ingreso_almacen_id El ingreso con que el almacén recibió lo devuelto.
  * @property string|null $motivo
  * @property int|null $user_id
  * @property Carbon|null $anulado_at
@@ -32,10 +34,11 @@ use Illuminate\Support\Carbon;
  * @property-read Vehiculo $vehiculo
  * @property-read Vehiculo|null $destino
  * @property-read User|null $user
+ * @property-read IngresoAlmacen|null $ingreso
  */
 #[Fillable([
     'vehiculo_id', 'item_equipamiento_id', 'pieza_equipamiento_id', 'tipo', 'cantidad', 'fecha', 'vehiculo_destino_id',
-    'conteo_equipamiento_id', 'motivo', 'user_id', 'anulado_at', 'anulado_por', 'motivo_anulacion',
+    'conteo_equipamiento_id', 'ingreso_almacen_id', 'motivo', 'user_id', 'anulado_at', 'anulado_por', 'motivo_anulacion',
 ])]
 class MovimientoEquipamiento extends Model
 {
@@ -73,6 +76,14 @@ class MovimientoEquipamiento extends Model
     public function destino(): BelongsTo
     {
         return $this->belongsTo(Vehiculo::class, 'vehiculo_destino_id')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<IngresoAlmacen, $this>
+     */
+    public function ingreso(): BelongsTo
+    {
+        return $this->belongsTo(IngresoAlmacen::class, 'ingreso_almacen_id');
     }
 
     /**

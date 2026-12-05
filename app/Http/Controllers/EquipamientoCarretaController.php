@@ -20,6 +20,7 @@ use App\Services\AcoplesDeUnidades;
 use App\Services\ArticulosDeEquipamiento;
 use App\Services\EquipamientoDeUnidades;
 use App\Services\LevantamientoDeUnidad;
+use App\Services\ReingresosDeEquipamiento;
 use App\Services\RelojOperativo;
 use App\Services\ReposicionesDeEquipamiento;
 use Illuminate\Http\RedirectResponse;
@@ -171,6 +172,7 @@ class EquipamientoCarretaController extends Controller
                 ])
                 ->all(),
             // Saldos iniciales, traslados (los que salen y los que llegan) y bajas.
+            'piezasEnAlmacen' => app(ReingresosDeEquipamiento::class)->piezasEnAlmacen(),
             'movimientos' => MovimientoEquipamiento::query()
                 ->where(fn ($query) => $query->where('vehiculo_id', $vehiculo->id)->orWhere('vehiculo_destino_id', $vehiculo->id))
                 ->with(['item:id,nombre', 'pieza:id,codigo', 'vehiculo:id,placa', 'destino:id,placa', 'user:id,name'])
@@ -339,15 +341,41 @@ class EquipamientoCarretaController extends Controller
     }
 
     /**
-     * Un traslado o una baja mal registrados no se borran: se anulan. Si con
-     * eso alguna unidad quedara debiendo (ya trasladó lo que recibió), no se
+     * Lo que todavía sirve y la unidad ya no va a llevar vuelve al almacén:
+     * sale de lo asignado y entra al stock como segunda mano, para no
+     * comprar otro teniendo uno.
+     */
+    public function reingresar(StoreMovimientoEquipamientoRequest $request, Vehiculo $vehiculo, ReingresosDeEquipamiento $reingresos): RedirectResponse
+    {
+        $this->authorize('create', ConteoEquipamiento::class);
+
+        /** @var array{item_equipamiento_id: int, cantidad: int, fecha: string, pieza_equipamiento_id?: int|null, motivo?: string|null} $datos */
+        $datos = $request->validated();
+        $movimiento = $reingresos->registrar($vehiculo, $datos, $request->user()?->id);
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => "{$movimiento->cantidad} de {$movimiento->item->nombre} volvieron al almacén desde {$vehiculo->placa}.",
+        ]);
+    }
+
+    /**
+     * Un traslado, una baja o una devolución al almacén mal registrados no
+     * se borran: se anulan. Si con eso alguna unidad quedara debiendo (ya
+     * trasladó lo que recibió) o el almacén ya entregó lo devuelto, no se
      * puede.
      */
-    public function anularMovimiento(AnularDocumentoRequest $request, MovimientoEquipamiento $movimiento): RedirectResponse
+    public function anularMovimiento(AnularDocumentoRequest $request, MovimientoEquipamiento $movimiento, ReingresosDeEquipamiento $reingresos): RedirectResponse
     {
         $this->authorize('anularMovimiento', ConteoEquipamiento::class);
 
         abort_if($movimiento->estaAnulado() || $movimiento->tipo === TipoMovimientoEquipamiento::SaldoInicial, 404);
+
+        if ($movimiento->tipo === TipoMovimientoEquipamiento::Reingreso) {
+            $reingresos->anular($movimiento, $request->user()?->id, (string) $request->validated('motivo'));
+
+            return back()->with('toast', ['type' => 'success', 'message' => 'Devolución al almacén anulada: volvió a la unidad.']);
+        }
 
         $pieza = $movimiento->pieza;
 

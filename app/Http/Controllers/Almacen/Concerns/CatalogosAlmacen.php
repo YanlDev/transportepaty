@@ -8,6 +8,7 @@ use App\Models\OrdenTrabajo;
 use App\Models\Proveedor;
 use App\Models\User;
 use App\Models\Vehiculo;
+use App\Services\ReingresosDeEquipamiento;
 
 /**
  * Las listas para elegir en los formularios del almacén y la regla de los
@@ -34,6 +35,8 @@ trait CatalogosAlmacen
      */
     protected function articulosParaElegir(bool $veCostos, bool $soloConStock = false): array
     {
+        $segundaMano = app(ReingresosDeEquipamiento::class)->segundaMano();
+
         return array_values(Articulo::query()
             ->withExists('movimientos as con_historial')
             // Para despachar vale todo lo que tenga stock, aunque esté dado de
@@ -57,6 +60,8 @@ trait CatalogosAlmacen
                 'ubicacion_id' => $articulo->ubicacion_almacen_id,
                 'con_historial' => (bool) $articulo->getAttribute('con_historial'),
                 'stock' => (float) $articulo->stock,
+                // Lo que devolvieron las unidades y sigue en el almacén.
+                'segunda_mano' => $segundaMano[$articulo->id] ?? 0.0,
                 'costo_promedio' => $this->costo($veCostos, $articulo->costo_promedio),
             ])
             ->all());

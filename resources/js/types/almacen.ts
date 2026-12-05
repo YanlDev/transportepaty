@@ -17,6 +17,8 @@ export type ArticuloStock = {
     unidad: string;
     ubicacion: string | null;
     stock: number;
+    /** Cuánto de ese stock lo devolvió una unidad (segunda mano). */
+    segunda_mano: number;
     stock_minimo: number | null;
     bajo_minimo: boolean;
     /** Equipamiento sin stock ni mínimo: se compra cuando taller lo pide. */
@@ -40,6 +42,8 @@ export type ArticuloElegible = {
     /** Ya tiene movimientos: un conteo ya no es su saldo inicial. */
     con_historial: boolean;
     stock: number;
+    /** Cuánto de ese stock lo devolvió una unidad (segunda mano). */
+    segunda_mano: number;
     costo_promedio: number | null;
 };
 
@@ -59,6 +63,8 @@ export type ArticuloFicha = {
     observacion: string | null;
     activo: boolean;
     stock: number;
+    /** Cuánto de ese stock lo devolvió una unidad (segunda mano). */
+    segunda_mano: number;
     stock_minimo: number | null;
     bajo_minimo: boolean;
     costo_promedio: number | null;
@@ -87,6 +93,7 @@ export type TipoMovimiento =
     | 'saldo_inicial'
     | 'compra'
     | 'devolucion'
+    | 'reingreso'
     | 'ajuste_entrada'
     | 'salida'
     | 'ajuste_salida';
@@ -154,7 +161,7 @@ export type ProveedorElegible = {
 export type IngresoCabecera = {
     id: number;
     numero: string;
-    tipo: 'compra' | 'devolucion';
+    tipo: 'compra' | 'devolucion' | 'reingreso';
     tipo_label: string;
     fecha: string;
     proveedor: string | null;
@@ -167,6 +174,9 @@ export type IngresoCabecera = {
     total: number | null;
     costo_total: number | null;
     salida: string | null;
+    /** En un reingreso: la placa de la unidad que devolvió el equipamiento. */
+    vehiculo: string | null;
+    vehiculo_id: number | null;
     usuario: string | null;
     registrado: string | null;
     anulado: boolean;

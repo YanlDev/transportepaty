@@ -100,11 +100,16 @@ export default function ArticuloShow({
             >
                 <CifraAlmacen
                     valor={formatearCantidad(articulo.stock, articulo.unidad)}
-                    etiqueta={
+                    etiqueta={[
                         articulo.stock_minimo !== null
                             ? `Stock · mínimo ${formatearCantidad(articulo.stock_minimo)}`
-                            : 'Stock'
-                    }
+                            : 'Stock',
+                        articulo.segunda_mano > 0
+                            ? `${formatearCantidad(articulo.segunda_mano)} de segunda mano`
+                            : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     className={
                         articulo.stock <= 0
                             ? 'text-red-700 dark:text-red-400'
