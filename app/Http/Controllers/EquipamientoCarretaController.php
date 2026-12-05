@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AplicaEquipamiento;
 use App\Enums\TipoMovimientoEquipamiento;
+use App\Enums\TipoVehiculo;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\StoreConteoEquipamientoRequest;
 use App\Http\Requests\StoreMovimientoEquipamientoRequest;
@@ -15,6 +16,7 @@ use App\Models\MovimientoEquipamiento;
 use App\Models\PiezaEquipamiento;
 use App\Models\Vehiculo;
 use App\Models\VencimientoEquipamiento;
+use App\Services\AcoplesDeUnidades;
 use App\Services\ArticulosDeEquipamiento;
 use App\Services\EquipamientoDeUnidades;
 use App\Services\FileUploadService;
@@ -23,6 +25,7 @@ use App\Services\RelojOperativo;
 use App\Services\ReposicionesDeEquipamiento;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -45,47 +48,57 @@ class EquipamientoCarretaController extends Controller
 {
     public function __construct(private readonly EquipamientoDeUnidades $equipamiento) {}
 
-    public function index(): Response
+    /**
+     * La flota por unidad: cada tracto con la carreta y el conductor con los
+     * que anda hoy, y lo que le falta al conjunto. Las carretas que nadie
+     * jala van aparte.
+     */
+    public function index(AcoplesDeUnidades $acoples): Response
     {
         $this->authorize('viewAny', ConteoEquipamiento::class);
 
-        $unidades = Vehiculo::query()
-            ->orderBy('tipo')
+        $vehiculos = Vehiculo::query()
             ->orderBy('placa')
             ->get(['id', 'placa', 'marca', 'tipo']);
 
-        $estados = $this->equipamiento->paraFlota($unidades);
+        $estados = $this->equipamiento->paraFlota($vehiculos);
+        $vigentes = $acoples->vigentes();
+        $acopladas = $vigentes->pluck('carreta_id')->filter()->all();
 
         return Inertia::render('mantenimiento/equipamiento/index', [
-            'carretas' => $unidades
-                // Una unidad sin ningún ítem que le aplique no tiene qué mostrar.
-                ->filter(fn (Vehiculo $unidad): bool => $estados[$unidad->id]['items'] !== [])
-                ->map(fn (Vehiculo $unidad): array => [
-                    'id' => $unidad->id,
-                    'placa' => $unidad->placa,
-                    'marca' => $unidad->marca,
-                    'tipo' => $unidad->tipo->value,
-                    ...$this->estado($estados[$unidad->id]),
-                ])
-                ->sortBy([
-                    fn (array $a, array $b): int => $a['prioridad'] <=> $b['prioridad'],
-                    fn (array $a, array $b): int => $b['faltan'] <=> $a['faltan'],
-                    fn (array $a, array $b): int => $a['placa'] <=> $b['placa'],
-                ])
-                ->values()
-                ->all(),
+            'unidades' => $this->ordenadas($vehiculos
+                ->where('tipo', TipoVehiculo::Tracto)
+                ->map(function (Vehiculo $tracto) use ($estados, $vigentes): array {
+                    $acople = $vigentes->get($tracto->id);
+                    $carreta = $acople?->carreta_id === null ? null : ($estados[$acople->carreta_id] ?? null);
+
+                    return [
+                        ...$this->tarjeta($tracto, $this->delConjunto($estados[$tracto->id], $carreta)),
+                        'carreta' => $acople?->carreta === null ? null : ['id' => $acople->carreta->id, 'placa' => $acople->carreta->placa],
+                        'conductor' => $acople?->conductor?->nombre_completo,
+                        'acoplada_desde' => $acople?->desde->toDateString(),
+                    ];
+                })),
+            'sueltas' => $this->ordenadas($vehiculos
+                ->where('tipo', TipoVehiculo::Carreta)
+                ->reject(fn (Vehiculo $carreta): bool => in_array($carreta->id, $acopladas, true))
+                ->map(fn (Vehiculo $carreta): array => $this->tarjeta($carreta, $estados[$carreta->id]))),
             'catalogo' => $this->catalogo(),
             'aplicaciones' => AplicaEquipamiento::options(),
         ]);
     }
 
-    public function show(Request $request, Vehiculo $vehiculo, ReposicionesDeEquipamiento $reposiciones): Response
+    public function show(Request $request, Vehiculo $vehiculo, ReposicionesDeEquipamiento $reposiciones, AcoplesDeUnidades $acoples): Response
     {
         $this->authorize('viewAny', ConteoEquipamiento::class);
 
         $estado = $this->equipamiento->paraVehiculo($vehiculo);
 
         abort_if($estado['items'] === [], 404);
+
+        $acople = $acoples->vigenteDe($vehiculo);
+        $puedeAcoplar = $vehiculo->tipo === TipoVehiculo::Tracto
+            && ($request->user()?->can('create', ConteoEquipamiento::class) ?? false);
 
         return Inertia::render('mantenimiento/equipamiento/show', [
             'carreta' => [
@@ -95,6 +108,14 @@ class EquipamientoCarretaController extends Controller
                 'tipo' => $vehiculo->tipo->value,
                 ...$this->estado($estado),
             ],
+            // Con qué carreta y qué conductor anda hoy, y con cuáles anduvo.
+            'acople' => $acople === null ? null : $acoples->presentar($acople),
+            'historialAcoples' => $acoples->historialDe($vehiculo),
+            // Solo desde el tracto se acopla: lo que se puede elegir y, si
+            // nunca se acopló, lo que dice su último ticket.
+            'acoplar' => $puedeAcoplar
+                ? [...$acoples->opciones(), 'propuesta' => $acople === null ? $acoples->propuesta($vehiculo) : null]
+                : null,
             'fotos' => $this->ultimasFotos($vehiculo),
             // Lo que taller ya pidió reponer y el almacén todavía no entregó.
             'reposiciones' => collect($reposiciones->porAtender($vehiculo)[0]['lineas'] ?? [])
@@ -535,6 +556,63 @@ class EquipamientoCarretaController extends Controller
     {
         return array_values($detalle->getMedia('fotos')
             ->map(fn (Media $foto): array => ['id' => $foto->id, 'url' => $foto->getUrl()])
+            ->all());
+    }
+
+    /**
+     * El equipamiento del conjunto: lo del tracto más lo de la carreta que
+     * jala. Manda el peor de los dos estados, y el levantamiento más viejo.
+     *
+     * @param  EstadoUnidadEquipada  $tracto
+     * @param  EstadoUnidadEquipada|null  $carreta
+     * @return EstadoUnidadEquipada
+     */
+    private function delConjunto(array $tracto, ?array $carreta): array
+    {
+        if ($carreta === null) {
+            return $tracto;
+        }
+
+        return [
+            'conteo' => collect([$tracto['conteo'], $carreta['conteo']])->filter()->sortBy('fecha')->first(),
+            'items' => [...$tracto['items'], ...$carreta['items']],
+            'faltan' => $tracto['faltan'] + $carreta['faltan'],
+            'vencidos' => $tracto['vencidos'] + $carreta['vencidos'],
+            'estado' => $tracto['estado']->prioridad() <= $carreta['estado']->prioridad() ? $tracto['estado'] : $carreta['estado'],
+        ];
+    }
+
+    /**
+     * @param  EstadoUnidadEquipada  $estado
+     * @return non-empty-array<string, mixed>
+     */
+    private function tarjeta(Vehiculo $unidad, array $estado): array
+    {
+        return [
+            'id' => $unidad->id,
+            'placa' => $unidad->placa,
+            'marca' => $unidad->marca,
+            'tipo' => $unidad->tipo->value,
+            ...$this->estado($estado),
+        ];
+    }
+
+    /**
+     * Primero a las que les falta algo, y entre esas la que más.
+     *
+     * @param  Collection<int, non-empty-array<string, mixed>>  $tarjetas
+     * @return list<non-empty-array<string, mixed>>
+     */
+    private function ordenadas(Collection $tarjetas): array
+    {
+        return array_values($tarjetas
+            // Una unidad sin ningún ítem que le aplique no tiene qué mostrar.
+            ->filter(fn (array $tarjeta): bool => $tarjeta['items'] !== [])
+            ->sortBy([
+                fn (array $a, array $b): int => $a['prioridad'] <=> $b['prioridad'],
+                fn (array $a, array $b): int => $b['faltan'] <=> $a['faltan'],
+                fn (array $a, array $b): int => $a['placa'] <=> $b['placa'],
+            ])
             ->all());
     }
 

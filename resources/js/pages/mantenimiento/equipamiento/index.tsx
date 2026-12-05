@@ -1,5 +1,11 @@
 import { Head, Link, setLayoutProps } from '@inertiajs/react';
-import { ChevronRight, CircleCheck, Package, Search } from 'lucide-react';
+import {
+    ChevronRight,
+    CircleCheck,
+    Package,
+    Search,
+    UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import equipamiento from '@/actions/App/Http/Controllers/EquipamientoCarretaController';
 import mantenimiento from '@/actions/App/Http/Controllers/MantenimientoController';
@@ -10,24 +16,40 @@ import {
     EstadoEquipamientoBadge,
 } from '@/components/equipamiento/estado-equipamiento';
 import { GrupoDeUnidades } from '@/components/mantenimiento/grupo-de-unidades';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Segmentado } from '@/components/ui/segmentado';
 import { usePermisos } from '@/hooks/use-permisos';
 import { formatearFecha, formatearPlaca } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { EquipamientoCarreta, ItemCatalogo } from '@/types/equipamiento';
+import type {
+    EquipamientoCarreta,
+    ItemCatalogo,
+    UnidadEquipada,
+} from '@/types/equipamiento';
 
 type Props = {
-    /** Ordenadas: a las que les falta algo primero. */
-    carretas: EquipamientoCarreta[];
+    /** Cada tracto con su carreta y su conductor; a las que les falta algo primero. */
+    unidades: UnidadEquipada[];
+    /** Las carretas que hoy no jala ningún tracto. */
+    sueltas: EquipamientoCarreta[];
     catalogo: ItemCatalogo[];
 };
 
+type Tarjeta = EquipamientoCarreta & Partial<UnidadEquipada>;
+
+const sinSeparadores = (texto: string) =>
+    texto.replace(/[\s-]/g, '').toUpperCase();
+
 /**
- * El equipamiento de la flota: a qué unidades les falta algo, cuáles no
- * tienen levantamiento todavía y cuáles están completas.
+ * El equipamiento de la flota, por unidad: el tracto con la carreta y el
+ * conductor con los que anda. A cuáles les falta algo, cuáles no tienen
+ * levantamiento todavía y cuáles están completas.
  */
-export default function EquipamientoIndex({ carretas, catalogo }: Props) {
+export default function EquipamientoIndex({
+    unidades,
+    sueltas,
+    catalogo,
+}: Props) {
     const { puede } = usePermisos();
     const [buscar, setBuscar] = useState('');
 
@@ -38,17 +60,19 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
         ],
     });
 
-    const texto = buscar.replace(/[\s-]/g, '').toUpperCase();
-    const [tipo, setTipo] = useState<'todas' | 'carreta' | 'tracto'>('todas');
-    const visibles = carretas.filter(
-        (carreta) =>
-            (tipo === 'todas' || carreta.tipo === tipo) &&
-            carreta.placa.replace(/[\s-]/g, '').toUpperCase().includes(texto),
+    const texto = sinSeparadores(buscar);
+    const [vista, setVista] = useState<'unidades' | 'sueltas'>('unidades');
+    const lista: Tarjeta[] = vista === 'unidades' ? unidades : sueltas;
+    // Por la placa del tracto, la de su carreta o el nombre del conductor.
+    const visibles = lista.filter((unidad) =>
+        [unidad.placa, unidad.carreta?.placa, unidad.conductor]
+            .filter((dato) => dato != null)
+            .some((dato) => sinSeparadores(dato).includes(texto)),
     );
 
     const conMinimo = catalogo.some((item) => item.minimo !== null);
-    const levantadas = carretas.filter(
-        (carreta) => carreta.estado !== 'sin_contar',
+    const levantadas = unidades.filter(
+        (unidad) => unidad.estado !== 'sin_contar',
     ).length;
 
     return (
@@ -59,7 +83,7 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
                 <p className="text-sm text-muted-foreground">
                     Levantamiento hecho en{' '}
                     <span className="font-medium text-foreground tabular-nums">
-                        {levantadas} de {carretas.length}
+                        {levantadas} de {unidades.length}
                     </span>{' '}
                     unidades
                 </p>
@@ -67,7 +91,7 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
                     <div className="relative flex-1 sm:w-64">
                         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
-                            placeholder="Buscar placa"
+                            placeholder="Buscar placa o conductor"
                             value={buscar}
                             onChange={(e) => setBuscar(e.target.value)}
                             className="pl-9"
@@ -96,24 +120,23 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
                 </p>
             )}
 
-            <div className="flex gap-1.5">
-                {(
-                    [
-                        ['todas', 'Todas'],
-                        ['carreta', 'Carretas'],
-                        ['tracto', 'Tractos'],
-                    ] as const
-                ).map(([valor, etiqueta]) => (
-                    <Button
-                        key={valor}
-                        size="sm"
-                        variant={tipo === valor ? 'default' : 'outline'}
-                        onClick={() => setTipo(valor)}
-                    >
-                        {etiqueta}
-                    </Button>
-                ))}
-            </div>
+            <Segmentado
+                aria-label="Qué ver"
+                valor={vista}
+                onCambiar={setVista}
+                opciones={[
+                    {
+                        valor: 'unidades',
+                        etiqueta: 'Unidades',
+                        cuenta: unidades.length,
+                    },
+                    {
+                        valor: 'sueltas',
+                        etiqueta: 'Carretas sueltas',
+                        cuenta: sueltas.length,
+                    },
+                ]}
+            />
 
             {texto === '' &&
                 visibles.length > 0 &&
@@ -131,8 +154,16 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
             {visibles.length === 0 ? (
                 <EmptyState
                     icono={<Package className="size-7" />}
-                    titulo="Ninguna unidad con esa placa"
-                    descripcion="Revisa la placa."
+                    titulo={
+                        texto === ''
+                            ? 'Ninguna carreta suelta'
+                            : 'Ninguna unidad con ese dato'
+                    }
+                    descripcion={
+                        texto === ''
+                            ? 'Todas las carretas están acopladas a un tracto.'
+                            : 'Revisa la placa o el nombre.'
+                    }
                 />
             ) : (
                 GRUPOS.map((grupo) => {
@@ -142,7 +173,7 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
 
                     return (
                         <GrupoDeUnidades
-                            key={`${tipo}-${grupo.clave}`}
+                            key={`${vista}-${grupo.clave}`}
                             titulo={grupo.titulo}
                             cantidad={delGrupo.length}
                             tono={grupo.tono}
@@ -168,6 +199,16 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
                                                         {formatearPlaca(
                                                             carreta.placa,
                                                         )}
+                                                        {carreta.carreta && (
+                                                            <span className="font-normal text-muted-foreground">
+                                                                {' + '}
+                                                                {formatearPlaca(
+                                                                    carreta
+                                                                        .carreta
+                                                                        .placa,
+                                                                )}
+                                                            </span>
+                                                        )}
                                                     </span>
                                                     <EstadoEquipamientoBadge
                                                         estado={carreta.estado}
@@ -176,6 +217,24 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
                                                         }
                                                     />
                                                 </div>
+                                                {vista === 'unidades' && (
+                                                    <span
+                                                        className={cn(
+                                                            'flex items-center gap-1 text-xs',
+                                                            carreta.acoplada_desde
+                                                                ? 'text-foreground'
+                                                                : 'text-amber-700 dark:text-amber-400',
+                                                        )}
+                                                    >
+                                                        <UserRound className="size-3.5 shrink-0" />
+                                                        <span className="truncate">
+                                                            {carreta.acoplada_desde
+                                                                ? (carreta.conductor ??
+                                                                  'Sin conductor')
+                                                                : 'Sin acoplar: falta su carreta y su conductor'}
+                                                        </span>
+                                                    </span>
+                                                )}
                                                 <span className="text-xs text-muted-foreground">
                                                     {carreta.estado ===
                                                     'sin_contar'
@@ -224,7 +283,7 @@ export default function EquipamientoIndex({ carretas, catalogo }: Props) {
 type ClaveGrupo = 'atender' | 'sin_contar' | 'contado' | 'completo';
 
 /** Algo vencido pesa igual que algo que falta: las dos se atienden. */
-function grupoDe(carreta: EquipamientoCarreta): ClaveGrupo {
+function grupoDe(carreta: Tarjeta): ClaveGrupo {
     if (carreta.estado === 'falta' || carreta.vencidos > 0) {
         return 'atender';
     }

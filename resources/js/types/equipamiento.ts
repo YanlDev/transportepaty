@@ -61,6 +61,41 @@ export type EquipamientoCarreta = {
     estado_label: string;
 };
 
+/**
+ * La unidad como conjunto: el tracto con la carreta y el conductor con los
+ * que anda hoy. Sus ítems y sus faltantes son los de los dos fierros juntos.
+ */
+export type UnidadEquipada = EquipamientoCarreta & {
+    carreta: { id: number; placa: string } | null;
+    conductor: string | null;
+    /** Null: el tracto todavía no se acopló con nadie. */
+    acoplada_desde: string | null;
+};
+
+/** Con qué carreta y qué conductor anduvo un tracto, y en qué fechas. */
+export type AcopleDeUnidad = {
+    id: number;
+    tracto: { id: number; placa: string };
+    carreta: { id: number; placa: string } | null;
+    conductor: { id: number; nombre: string } | null;
+    desde: string;
+    /** Null: es el que rige hoy. */
+    hasta: string | null;
+    nota: string | null;
+    usuario: string | null;
+};
+
+/** Lo que se puede elegir al acoplar; `con` es el tracto con el que está hoy. */
+export type OpcionesDeAcople = {
+    carretas: { id: number; placa: string; con: string | null }[];
+    conductores: { id: number; nombre: string; con: string | null }[];
+    /** Lo que dice el último ticket, cuando el tracto nunca se acopló. */
+    propuesta: {
+        carreta_id: number | null;
+        conductor_id: number | null;
+    } | null;
+};
+
 export type ItemCatalogo = {
     id: number;
     nombre: string;

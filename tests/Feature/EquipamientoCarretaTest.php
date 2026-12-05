@@ -149,13 +149,14 @@ it('lists the carretas missing something first, and shows each one with its coun
         ->get(route('mantenimiento.equipamiento.index'))
         ->assertInertia(fn ($page) => $page
             ->component('mantenimiento/equipamiento/index')
-            // Las dos carretas y el tracto, que tiene su propio equipamiento.
-            ->has('carretas', 3)
-            ->where('carretas.0.id', $incompleta->id)
-            ->where('carretas.0.faltan', 3)
-            ->where('carretas.1.id', $tracto->id)
-            ->where('carretas.1.estado', 'sin_contar')
-            ->where('carretas.2.estado', 'completo')
+            // El tracto es la unidad; las dos carretas, que nadie jala, van aparte.
+            ->has('unidades', 1)
+            ->where('unidades.0.id', $tracto->id)
+            ->where('unidades.0.estado', 'sin_contar')
+            ->has('sueltas', 2)
+            ->where('sueltas.0.id', $incompleta->id)
+            ->where('sueltas.0.faltan', 3)
+            ->where('sueltas.1.estado', 'completo')
             ->has('catalogo', 15)
         );
 

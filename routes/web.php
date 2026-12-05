@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AbastecimientoController;
+use App\Http\Controllers\AcopleController;
 use App\Http\Controllers\AdicionalTramoController;
 use App\Http\Controllers\AlertaController;
 use App\Http\Controllers\Almacen\AlmacenController;
@@ -416,6 +417,8 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.equipamiento.store');
     Route::delete('mantenimiento/equipamiento/conteos/{conteo}', [EquipamientoCarretaController::class, 'destroy'])
         ->name('mantenimiento.equipamiento.destroy');
+    Route::post('mantenimiento/equipamiento/{vehiculo}/acople', [AcopleController::class, 'store'])
+        ->name('mantenimiento.equipamiento.acople.store');
     Route::post('mantenimiento/equipamiento/{vehiculo}/traslados', [EquipamientoCarretaController::class, 'trasladar'])
         ->name('mantenimiento.equipamiento.traslados.store');
     Route::post('mantenimiento/equipamiento/{vehiculo}/bajas', [EquipamientoCarretaController::class, 'darDeBaja'])

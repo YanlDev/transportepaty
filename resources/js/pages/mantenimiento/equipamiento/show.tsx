@@ -20,6 +20,7 @@ import piezas from '@/actions/App/Http/Controllers/PiezaEquipamientoController';
 import reposicionesRutas from '@/actions/App/Http/Controllers/ReposicionEquipamientoController';
 import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { ConfirmarBorradoDialog } from '@/components/confirmar-borrado-dialog';
+import { AcopleDeUnidadCard } from '@/components/equipamiento/acople-de-unidad';
 import { EstadoEquipamientoBadge } from '@/components/equipamiento/estado-equipamiento';
 import InputError from '@/components/input-error';
 import { SelectorBuscable } from '@/components/selector-buscable';
@@ -40,16 +41,23 @@ import { usePermisos } from '@/hooks/use-permisos';
 import { formatearFecha, formatearPlaca } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
+    AcopleDeUnidad,
     ConteoEquipamiento,
     EquipamientoCarreta,
     FotoEquipamiento,
     ItemCarreta,
     MovimientoEquipamiento,
+    OpcionesDeAcople,
     PiezaEquipamiento,
 } from '@/types/equipamiento';
 
 type Props = {
     carreta: EquipamientoCarreta;
+    /** Con qué carreta y qué conductor anda hoy; null si no está acoplada. */
+    acople: AcopleDeUnidad | null;
+    historialAcoples: AcopleDeUnidad[];
+    /** Lo que se puede elegir al acoplar; null si desde acá no se acopla. */
+    acoplar: OpcionesDeAcople | null;
     /** Las fotos más recientes de cada ítem, por su id. */
     fotos: Record<number, FotoEquipamiento[]>;
     /** Lo pedido al almacén que todavía no llegó, por id de ítem. */
@@ -83,6 +91,9 @@ type Accion = {
  */
 export default function EquipamientoCarretaShow({
     carreta,
+    acople,
+    historialAcoples,
+    acoplar,
     fotos,
     reposiciones,
     conteos,
@@ -139,6 +150,15 @@ export default function EquipamientoCarretaShow({
                     </Button>
                 )}
             </div>
+
+            <AcopleDeUnidadCard
+                key={acople?.id ?? 'suelta'}
+                unidad={carreta}
+                acople={acople}
+                historial={historialAcoples}
+                opciones={acoplar}
+                hoy={hoy}
+            />
 
             <p className="text-xs text-muted-foreground">
                 Lo que la unidad tiene sale de su levantamiento y de los vales
