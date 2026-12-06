@@ -109,7 +109,7 @@ export function CambiarPiezaDialog({
                             onChange={(e) =>
                                 setData('pieza_sale_id', Number(e.target.value))
                             }
-                            className="h-9 rounded-md border bg-background px-2 text-sm"
+                            className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                         >
                             {item.piezas.map((una) => (
                                 <option key={una.id} value={una.id}>
@@ -135,7 +135,7 @@ export function CambiarPiezaDialog({
                                     Number(e.target.value),
                                 )
                             }
-                            className="h-9 rounded-md border bg-background px-2 text-sm"
+                            className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                         >
                             {listas.map((una) => (
                                 <option key={una.id} value={una.id}>
@@ -294,7 +294,7 @@ export function RecargaDePiezaDialog({
                                 onChange={(e) =>
                                     setData('pieza_id', Number(e.target.value))
                                 }
-                                className="h-9 rounded-md border bg-background px-2 text-sm"
+                                className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                             >
                                 {item.piezas.map((una) => (
                                     <option key={una.id} value={una.id}>

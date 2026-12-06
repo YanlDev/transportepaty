@@ -209,7 +209,7 @@ export default function RecargasIndex({
                                             }
                                         />
                                     )}
-                                    <PiezaLinea pieza={una} />
+                                    <PiezaLinea pieza={una} hoy={hoy} />
                                 </label>
                             </li>
                         ))}
@@ -296,7 +296,7 @@ export default function RecargasIndex({
                                 key={una.id}
                                 className="flex items-center gap-3 px-4 py-3 text-sm"
                             >
-                                <PiezaLinea pieza={una} />
+                                <PiezaLinea pieza={una} hoy={hoy} />
                             </li>
                         ))}
                     </ul>
@@ -352,7 +352,7 @@ export default function RecargasIndex({
 }
 
 /** «EX-014 · Extintor · vencía el 02/11/2026 · estuvo en VEP-897». */
-function PiezaLinea({ pieza }: { pieza: PiezaEnAlmacen }) {
+function PiezaLinea({ pieza, hoy }: { pieza: PiezaEnAlmacen; hoy: string }) {
     return (
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
             <span className="font-mono font-semibold">{pieza.codigo}</span>
@@ -360,7 +360,7 @@ function PiezaLinea({ pieza }: { pieza: PiezaEnAlmacen }) {
             <span className="text-xs text-muted-foreground">
                 {[
                     pieza.vence_el
-                        ? `vence el ${formatearFecha(pieza.vence_el)}`
+                        ? `${pieza.vence_el < hoy ? 'venció' : 'vence'} el ${formatearFecha(pieza.vence_el)}`
                         : 'sin vencimiento anotado',
                     pieza.vino_de
                         ? `estuvo en ${formatearPlaca(pieza.vino_de)}`
