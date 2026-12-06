@@ -37,6 +37,8 @@ class StoreMovimientoEquipamientoRequest extends FormRequest
             'item_equipamiento_id' => ['required', 'integer', Rule::exists('items_equipamiento', 'id')->where('activo', true)],
             'cantidad' => ['required', 'integer', 'min:1', 'max:999'],
             'pieza_equipamiento_id' => ['nullable', 'integer'],
+            // El extintor vencido vuelve para recargarse, no para entregarse.
+            'para_recargar' => $esReingreso ? ['nullable', 'boolean'] : ['prohibited'],
             'fecha' => ['required', 'date', $esReingreso ? new FechaDelAlmacen : 'before_or_equal:today'],
             'vehiculo_destino_id' => $esTraslado
                 ? ['required', 'integer', Rule::exists('vehiculos', 'id')->whereNull('deleted_at')]

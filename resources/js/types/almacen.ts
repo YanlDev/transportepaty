@@ -19,6 +19,10 @@ export type ArticuloStock = {
     stock: number;
     /** Cuánto de ese stock lo devolvió una unidad (segunda mano). */
     segunda_mano: number;
+    /** Extintores que cuentan en el stock pero esperan recarga. */
+    por_recargar: number;
+    /** Y los que están donde el proveedor, recargándose. */
+    en_recarga: number;
     stock_minimo: number | null;
     bajo_minimo: boolean;
     /** Equipamiento sin stock ni mínimo: se compra cuando taller lo pide. */

@@ -16,6 +16,7 @@ use App\Models\SalidaAlmacen;
 use App\Models\UbicacionAlmacen;
 use App\Models\ValeCompra;
 use App\Services\ExportadorAlmacen;
+use App\Services\RecargasDeEquipamiento;
 use App\Services\ReingresosDeEquipamiento;
 use App\Services\RelojOperativo;
 use App\Services\ReposicionesDeEquipamiento;
@@ -39,7 +40,7 @@ class AlmacenController extends Controller
         private readonly ReposicionesDeEquipamiento $reposiciones,
     ) {}
 
-    public function index(Request $request, ReingresosDeEquipamiento $reingresos): Response
+    public function index(Request $request, ReingresosDeEquipamiento $reingresos, RecargasDeEquipamiento $recargas): Response
     {
         $this->authorize('viewAny', Articulo::class);
 
@@ -54,6 +55,8 @@ class AlmacenController extends Controller
 
         // Cuánto del stock de cada uno lo devolvió una unidad (segunda mano).
         $segundaMano = $reingresos->segundaMano(array_values($pagina->pluck('id')->all()));
+        // Y cuánto no se puede entregar todavía: extintores que esperan recarga.
+        $esperanRecarga = $recargas->noDisponibles();
 
         $articulos = $pagina
             ->through(fn (Articulo $articulo): array => [
@@ -68,6 +71,8 @@ class AlmacenController extends Controller
                 'stock' => (float) $articulo->stock,
                 'stock_minimo' => $articulo->stock_minimo === null ? null : (float) $articulo->stock_minimo,
                 'segunda_mano' => $segundaMano[$articulo->id] ?? 0.0,
+                'por_recargar' => $esperanRecarga[$articulo->id]['por_recargar'] ?? 0,
+                'en_recarga' => $esperanRecarga[$articulo->id]['en_recarga'] ?? 0,
                 'bajo_minimo' => $articulo->estaBajoMinimo(),
                 'a_pedido' => $articulo->esAPedido(),
                 'activo' => $articulo->activo,

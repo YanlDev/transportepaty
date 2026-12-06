@@ -5,6 +5,7 @@ import {
     ClipboardList,
     FileDown,
     PackagePlus,
+    RefreshCw,
     Tag,
     Undo2,
     Trash2,
@@ -29,11 +30,16 @@ import reposicionesRutas from '@/actions/App/Http/Controllers/ReposicionEquipami
 import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { ConfirmarBorradoDialog } from '@/components/confirmar-borrado-dialog';
 import { AcopleDeUnidadCard } from '@/components/equipamiento/acople-de-unidad';
+import {
+    CambiarPiezaDialog,
+    RecargaDePiezaDialog,
+} from '@/components/equipamiento/cambio-de-extintor';
 import { EstadoEquipamientoBadge } from '@/components/equipamiento/estado-equipamiento';
 import InputError from '@/components/input-error';
 import { SelectorBuscable } from '@/components/selector-buscable';
 import { Aviso } from '@/components/ui/aviso';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -94,7 +100,14 @@ type Props = {
 };
 
 type Accion = {
-    tipo: 'traslado' | 'baja' | 'reingreso' | 'vencimiento' | 'reposicion';
+    tipo:
+        | 'traslado'
+        | 'baja'
+        | 'reingreso'
+        | 'vencimiento'
+        | 'reposicion'
+        | 'cambio'
+        | 'recarga';
     item: ItemCarreta;
 };
 
@@ -449,6 +462,44 @@ export default function EquipamientoCarretaShow({
                                 (item.lleva_vencimiento &&
                                     !item.por_pieza)) && (
                                 <div className="flex flex-wrap gap-1.5">
+                                    {/* El extintor no se bota al vencer: se
+                                        cambia por uno recargado. */}
+                                    {item.se_recarga &&
+                                        item.piezas.length > 0 && (
+                                            <>
+                                                <Button
+                                                    size="sm"
+                                                    variant={
+                                                        item.vencido ||
+                                                        item.por_vencer
+                                                            ? 'default'
+                                                            : 'outline'
+                                                    }
+                                                    onClick={() =>
+                                                        setAccion({
+                                                            tipo: 'cambio',
+                                                            item,
+                                                        })
+                                                    }
+                                                >
+                                                    <RefreshCw className="size-3.5" />
+                                                    Cambiar por otro
+                                                </Button>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setAccion({
+                                                            tipo: 'recarga',
+                                                            item,
+                                                        })
+                                                    }
+                                                >
+                                                    <CalendarClock className="size-3.5" />
+                                                    Anotar recarga
+                                                </Button>
+                                            </>
+                                        )}
                                     {item.asignado > 0 && (
                                         <>
                                             <Button
@@ -709,16 +760,35 @@ export default function EquipamientoCarretaShow({
                 />
             )}
 
-            {accion && (
-                <AccionDialog
-                    key={`${accion.tipo}-${accion.item.id}`}
-                    accion={accion}
-                    unidadId={carreta.id}
+            {accion?.tipo === 'cambio' ? (
+                <CambiarPiezaDialog
+                    key={`cambio-${accion.item.id}`}
+                    item={accion.item}
                     placa={placa}
-                    unidades={unidades}
+                    listas={piezasEnAlmacen[accion.item.id] ?? []}
                     hoy={hoy}
                     onCerrar={() => setAccion(null)}
                 />
+            ) : accion?.tipo === 'recarga' ? (
+                <RecargaDePiezaDialog
+                    key={`recarga-${accion.item.id}`}
+                    item={accion.item}
+                    placa={placa}
+                    hoy={hoy}
+                    onCerrar={() => setAccion(null)}
+                />
+            ) : (
+                accion && (
+                    <AccionDialog
+                        key={`${accion.tipo}-${accion.item.id}`}
+                        accion={accion}
+                        unidadId={carreta.id}
+                        placa={placa}
+                        unidades={unidades}
+                        hoy={hoy}
+                        onCerrar={() => setAccion(null)}
+                    />
+                )
             )}
         </div>
     );
@@ -974,6 +1044,7 @@ function AccionDialog({
             motivo: string;
             nota: string;
             vence_el: string;
+            para_recargar: boolean;
         }>({
             item_equipamiento_id: item.id,
             cantidad:
@@ -984,6 +1055,11 @@ function AccionDialog({
             motivo: '',
             nota: '',
             vence_el: item.vence_el ?? '',
+            // El extintor vencido vuelve para recargarse, no para entregarse.
+            para_recargar:
+                item.se_recarga &&
+                (item.piezas[0]?.vencido || item.piezas[0]?.por_vencer) ===
+                    true,
         });
 
     // Lo que se traslada o se da de baja sale de un fierro: el tracto o la
@@ -1041,6 +1117,8 @@ function AccionDialog({
             ...(tipo === 'traslado' && {
                 vehiculo_destino_id: datos.vehiculo_destino_id,
             }),
+            ...(tipo === 'reingreso' &&
+                item.se_recarga && { para_recargar: datos.para_recargar }),
         }));
         post(
             tipo === 'traslado'
@@ -1058,6 +1136,9 @@ function AccionDialog({
         reingreso: 'Devolver al almacén',
         vencimiento: 'Fecha de vencimiento',
         reposicion: 'Pedir reposición al almacén',
+        // Estos dos tienen su propio diálogo.
+        cambio: '',
+        recarga: '',
     }[tipo];
 
     return (
@@ -1150,6 +1231,27 @@ function AccionDialog({
                                     entregarlo a otra unidad antes de comprar.
                                     Lo que ya no sirve se da de baja.
                                 </p>
+                            )}
+                            {tipo === 'reingreso' && item.se_recarga && (
+                                <label className="flex items-start gap-2 text-sm">
+                                    <Checkbox
+                                        checked={data.para_recargar}
+                                        onCheckedChange={(marcado) =>
+                                            setData(
+                                                'para_recargar',
+                                                marcado === true,
+                                            )
+                                        }
+                                        className="mt-0.5"
+                                    />
+                                    <span>
+                                        Va a recarga
+                                        <span className="block text-xs text-muted-foreground">
+                                            No se le entrega a nadie hasta que
+                                            vuelva recargado.
+                                        </span>
+                                    </span>
+                                </label>
                             )}
                             {!item.por_pieza && origenes.length > 1 && (
                                 <div className="grid gap-1.5">

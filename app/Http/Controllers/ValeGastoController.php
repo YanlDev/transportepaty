@@ -12,6 +12,7 @@ use App\Http\Requests\PonerProveedorAlValeRequest;
 use App\Http\Requests\ValeGastoRequest;
 use App\Models\CategoriaGasto;
 use App\Models\Conductor;
+use App\Models\RecargaEquipamiento;
 use App\Models\User;
 use App\Models\ValeGasto;
 use App\Models\Vehiculo;
@@ -133,6 +134,11 @@ class ValeGastoController extends Controller
 
             $vale->vehiculos()->sync($datos['vehiculos'] ?? []);
             $vale->conductores()->sync($datos['conductores'] ?? []);
+
+            // Pedido desde un envío a recargar: el envío queda con su vale.
+            if (isset($datos['recarga_equipamiento_id'])) {
+                RecargaEquipamiento::query()->whereKey($datos['recarga_equipamiento_id'])->update(['vale_gasto_id' => $vale->id]);
+            }
 
             foreach ($request->file('sustento', []) as $indice => $archivo) {
                 $this->subidas->guardar($vale, $archivo, 'sustento', "sustento.{$indice}");

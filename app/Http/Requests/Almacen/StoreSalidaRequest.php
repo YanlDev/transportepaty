@@ -9,6 +9,7 @@ use App\Models\OrdenTrabajo;
 use App\Rules\FechaDelAlmacen;
 use App\Services\LlantasDeAlmacen;
 use App\Services\MaterialesDeOrden;
+use App\Services\RecargasDeEquipamiento;
 use App\Services\RepuestosDeOrden;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -63,6 +64,7 @@ class StoreSalidaRequest extends FormRequest
                 $orden = $paraOrden ? OrdenTrabajo::query()->find($this->integer('orden_trabajo_id')) : null;
 
                 $this->respetarReservas($validator, $orden);
+                $this->noEntregarLoQueEsperaRecarga($validator);
                 $this->llantasSoloConOrden($validator, $paraOrden);
 
                 if ($orden === null) {
@@ -166,6 +168,42 @@ class StoreSalidaRequest extends FormRequest
                     $this->cifra($apartado['cantidad']),
                     implode(', ', array_unique($apartado['ordenes'])),
                     $this->cifra($libre),
+                ));
+            }
+        }
+    }
+
+    /**
+     * El extintor que espera recarga (o está donde el proveedor) cuenta en
+     * el stock, pero no se puede entregar: saldría vencido.
+     */
+    private function noEntregarLoQueEsperaRecarga(Validator $validator): void
+    {
+        $esperan = app(RecargasDeEquipamiento::class)->noDisponibles();
+
+        if ($esperan === []) {
+            return;
+        }
+
+        $articulos = Articulo::query()
+            ->whereIn('id', array_column($this->input('detalles', []), 'articulo_id'))
+            ->pluck('stock', 'id');
+
+        foreach ($this->input('detalles', []) as $i => $linea) {
+            $espera = $esperan[(int) $linea['articulo_id']] ?? null;
+
+            if ($espera === null) {
+                continue;
+            }
+
+            $fuera = $espera['por_recargar'] + $espera['en_recarga'];
+            $listos = max((float) ($articulos[(int) $linea['articulo_id']] ?? 0) - $fuera, 0);
+
+            if ((float) $linea['cantidad'] - $listos > 0.0005) {
+                $validator->errors()->add("detalles.{$i}.cantidad", sprintf(
+                    'Solo hay %s para entregar: %s esperan recarga o están recargándose.',
+                    $this->cifra($listos),
+                    $this->cifra($fuera),
                 ));
             }
         }

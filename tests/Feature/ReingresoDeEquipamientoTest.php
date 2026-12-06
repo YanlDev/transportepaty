@@ -3,7 +3,6 @@
 use App\Enums\TipoIngreso;
 use App\Enums\TipoMovimientoAlmacen;
 use App\Enums\TipoMovimientoEquipamiento;
-use App\Models\Articulo;
 use App\Models\IngresoAlmacen;
 use App\Models\MovimientoAlmacen;
 use App\Models\MovimientoEquipamiento;
@@ -12,7 +11,6 @@ use App\Models\Vehiculo;
 use App\Services\EquipamientoDeUnidades;
 use App\Services\Kardex;
 use App\Services\ReingresosDeEquipamiento;
-use Illuminate\Testing\TestResponse;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\travelTo;
@@ -28,37 +26,6 @@ beforeEach(function (): void {
 
     $this->unidad = Vehiculo::factory()->create(['placa' => 'VEP-897']);
 });
-
-/**
- * @param  array<string, mixed>  $extra
- */
-function devolverAlAlmacen(Vehiculo $unidad, string $nombre, int $cantidad = 1, array $extra = []): TestResponse
-{
-    return actingAs(deTaller())->post(route('mantenimiento.equipamiento.reingresos.store', $unidad), [
-        'item_equipamiento_id' => item($nombre)->id,
-        'cantidad' => $cantidad,
-        'fecha' => '2026-12-04',
-        ...$extra,
-    ]);
-}
-
-/** El artículo del almacén que corresponde al ítem. */
-function articuloDe(string $nombre): Articulo
-{
-    return Articulo::query()->findOrFail(item($nombre)->refresh()->articulo_id);
-}
-
-/** El almacén le entrega a la unidad, con un vale a su nombre. */
-function entregarA(Vehiculo $unidad, Articulo $articulo, float $cantidad = 1): TestResponse
-{
-    return actingAs(actorConRol('admin'))->post(route('almacen.salidas.store'), [
-        'fecha' => '2026-12-05',
-        'entregado_a' => 'Juan Quispe',
-        'destino' => 'unidad',
-        'vehiculo_id' => $unidad->id,
-        'detalles' => [['articulo_id' => $articulo->id, 'cantidad' => $cantidad]],
-    ]);
-}
 
 /**
  * @return array<int, float>

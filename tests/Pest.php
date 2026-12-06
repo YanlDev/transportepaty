@@ -2,6 +2,7 @@
 
 use App\Enums\Permiso;
 use App\Enums\RolBase;
+use App\Models\Articulo;
 use App\Models\ItemEquipamiento;
 use App\Models\Ruta;
 use App\Models\User;
@@ -241,4 +242,37 @@ function levantar(Vehiculo $unidad, array $cosas, string $fecha = '2026-12-01'):
 function filaDe(Vehiculo $unidad, string $nombre): array
 {
     return collect(app(EquipamientoDeUnidades::class)->paraVehiculo($unidad)['items'])->firstWhere('nombre', $nombre);
+}
+
+/**
+ * La unidad devuelve equipamiento al almacén, como taller.
+ *
+ * @param  array<string, mixed>  $extra
+ */
+function devolverAlAlmacen(Vehiculo $unidad, string $nombre, int $cantidad = 1, array $extra = []): TestResponse
+{
+    return test()->actingAs(deTaller())->post(route('mantenimiento.equipamiento.reingresos.store', $unidad), [
+        'item_equipamiento_id' => item($nombre)->id,
+        'cantidad' => $cantidad,
+        'fecha' => '2026-12-04',
+        ...$extra,
+    ]);
+}
+
+/** El artículo del almacén que corresponde al ítem. */
+function articuloDe(string $nombre): Articulo
+{
+    return Articulo::query()->findOrFail(item($nombre)->refresh()->articulo_id);
+}
+
+/** El almacén le entrega a la unidad, con un vale a su nombre. */
+function entregarA(Vehiculo $unidad, Articulo $articulo, float $cantidad = 1): TestResponse
+{
+    return test()->actingAs(actorConRol('admin'))->post(route('almacen.salidas.store'), [
+        'fecha' => '2026-12-05',
+        'entregado_a' => 'Juan Quispe',
+        'destino' => 'unidad',
+        'vehiculo_id' => $unidad->id,
+        'detalles' => [['articulo_id' => $articulo->id, 'cantidad' => $cantidad]],
+    ]);
 }

@@ -47,6 +47,8 @@ class ValeGastoRequest extends FormRequest
             'vehiculos.*' => ['integer', 'distinct', Rule::exists('vehiculos', 'id')],
             'conductores' => ['nullable', 'array', 'max:30'],
             'conductores.*' => ['integer', 'distinct', Rule::exists('conductores', 'id')],
+            // El envío a recargar que este vale paga, si se pide desde ahí.
+            'recarga_equipamiento_id' => ['nullable', 'integer', Rule::exists('recargas_equipamiento', 'id')],
             'sustento' => ['nullable', 'array', 'max:3'],
             'sustento.*' => ReglasDeArchivo::imagenOPdf(),
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\EstadoPiezaEnAlmacen;
 use App\Enums\TipoIngreso;
 use App\Enums\TipoMovimientoAlmacen;
 use App\Enums\TipoMovimientoEquipamiento;
@@ -26,9 +27,10 @@ use Illuminate\Validation\ValidationException;
  * no sirve no vuelve: se da de baja.
  *
  * La pieza con código lo conserva: queda «en almacén» —sin unidad y sin
- * baja— hasta que se le entregue a otra.
+ * baja— hasta que se le entregue a otra. El extintor vencido también
+ * vuelve, pero «por recargar»: no se entrega hasta que lo recarguen.
  *
- * @phpstan-type PiezaEnAlmacen array{id: int, codigo: string, descripcion: string|null, vino_de: string|null}
+ * @phpstan-type PiezaEnAlmacen array{id: int, codigo: string, item_id: int, item: string, descripcion: string|null, vence_el: string|null, vino_de: string|null}
  */
 class ReingresosDeEquipamiento
 {
@@ -38,7 +40,7 @@ class ReingresosDeEquipamiento
     ) {}
 
     /**
-     * @param  array{item_equipamiento_id: int, cantidad: int, fecha: string, pieza_equipamiento_id?: int|null, motivo?: string|null}  $datos
+     * @param  array{item_equipamiento_id: int, cantidad: int, fecha: string, pieza_equipamiento_id?: int|null, motivo?: string|null, para_recargar?: bool|null}  $datos
      */
     public function registrar(Vehiculo $vehiculo, array $datos, ?int $userId): MovimientoEquipamiento
     {
@@ -78,7 +80,13 @@ class ReingresosDeEquipamiento
             $this->kardex->registrarIngreso($ingreso, $userId);
 
             // La pieza conserva su código: queda en el almacén, sin unidad.
-            $pieza?->update(['vehiculo_id' => null]);
+            // La que va a recarga no se puede entregar hasta que vuelva.
+            $pieza?->update([
+                'vehiculo_id' => null,
+                'en_almacen' => ($datos['para_recargar'] ?? false) && $item->se_recarga
+                    ? EstadoPiezaEnAlmacen::PorRecargar
+                    : EstadoPiezaEnAlmacen::Lista,
+            ]);
 
             return MovimientoEquipamiento::create([
                 'vehiculo_id' => $vehiculo->id,
@@ -109,6 +117,12 @@ class ReingresosDeEquipamiento
             ]);
         }
 
+        if ($pieza?->en_almacen === EstadoPiezaEnAlmacen::EnRecarga) {
+            throw ValidationException::withMessages([
+                'motivo' => "{$pieza->codigo} está en recarga: recíbelo primero.",
+            ]);
+        }
+
         $ingreso = $movimiento->ingreso;
 
         if ($ingreso !== null) {
@@ -125,7 +139,7 @@ class ReingresosDeEquipamiento
                 $this->kardex->anular($ingreso);
             }
 
-            $pieza?->update(['vehiculo_id' => $movimiento->vehiculo_id]);
+            $pieza?->update(['vehiculo_id' => $movimiento->vehiculo_id, 'en_almacen' => null]);
         });
     }
 
@@ -142,16 +156,17 @@ class ReingresosDeEquipamiento
     }
 
     /**
-     * Las piezas con código que están en el almacén, por id de ítem: las que
-     * una unidad devolvió y todavía no se entregaron a otra.
+     * Las piezas con código que están en el almacén en ese estado, por id de
+     * ítem. Por defecto las listas: las que se pueden entregar a una unidad.
      *
      * @return array<int, list<PiezaEnAlmacen>>
      */
-    public function piezasEnAlmacen(): array
+    public function piezasEnAlmacen(EstadoPiezaEnAlmacen $estado = EstadoPiezaEnAlmacen::Lista): array
     {
         $piezas = PiezaEquipamiento::query()
-            ->whereNull('vehiculo_id')
-            ->whereNull('baja_at')
+            ->enAlmacen()
+            ->where('en_almacen', $estado)
+            ->with('item:id,nombre')
             ->orderBy('codigo')
             ->get();
 
@@ -174,7 +189,10 @@ class ReingresosDeEquipamiento
             ->map(fn (Collection $delItem): array => array_values($delItem->map(fn (PiezaEquipamiento $pieza): array => [
                 'id' => $pieza->id,
                 'codigo' => $pieza->codigo,
+                'item_id' => $pieza->item_equipamiento_id,
+                'item' => $pieza->item->nombre,
                 'descripcion' => $pieza->descripcion,
+                'vence_el' => $pieza->vence_el?->toDateString(),
                 'vino_de' => $origen->get($pieza->id)?->vehiculo->placa,
             ])->all()))
             ->all();

@@ -3,6 +3,7 @@ import {
     ArrowDownToLine,
     ArrowUpFromLine,
     ClipboardList,
+    FireExtinguisher,
     Package,
     ShoppingCart,
     Truck,
@@ -11,6 +12,7 @@ import almacen from '@/actions/App/Http/Controllers/Almacen/AlmacenController';
 import ingresos from '@/actions/App/Http/Controllers/Almacen/IngresoAlmacenController';
 import inventarios from '@/actions/App/Http/Controllers/Almacen/InventarioAlmacenController';
 import proveedores from '@/actions/App/Http/Controllers/Almacen/ProveedorController';
+import recargas from '@/actions/App/Http/Controllers/Almacen/RecargaEquipamientoController';
 import salidas from '@/actions/App/Http/Controllers/Almacen/SalidaAlmacenController';
 import compras from '@/actions/App/Http/Controllers/Almacen/ValeCompraController';
 import { cn } from '@/lib/utils';
@@ -20,6 +22,7 @@ export type SeccionAlmacen =
     | 'compras'
     | 'ingresos'
     | 'salidas'
+    | 'recargas'
     | 'inventarios'
     | 'proveedores';
 
@@ -52,6 +55,12 @@ const SECCIONES: {
         titulo: 'Entregas',
         href: salidas.index().url,
         icono: ArrowUpFromLine,
+    },
+    {
+        clave: 'recargas',
+        titulo: 'Recargas',
+        href: recargas.index().url,
+        icono: FireExtinguisher,
     },
     {
         clave: 'inventarios',

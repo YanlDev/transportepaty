@@ -12,6 +12,7 @@ use App\Http\Controllers\Almacen\IngresoAlmacenController;
 use App\Http\Controllers\Almacen\InventarioAlmacenController;
 use App\Http\Controllers\Almacen\PagoCompraController;
 use App\Http\Controllers\Almacen\ProveedorController;
+use App\Http\Controllers\Almacen\RecargaEquipamientoController;
 use App\Http\Controllers\Almacen\SalidaAlmacenController;
 use App\Http\Controllers\Almacen\ValeCompraController;
 use App\Http\Controllers\AprobacionesController;
@@ -436,6 +437,10 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.equipamiento.vencimientos.update');
     Route::post('mantenimiento/equipamiento/{vehiculo}/piezas', [PiezaEquipamientoController::class, 'store'])
         ->name('mantenimiento.equipamiento.piezas.store');
+    Route::post('mantenimiento/equipamiento/{vehiculo}/cambios', [PiezaEquipamientoController::class, 'cambiar'])
+        ->name('mantenimiento.equipamiento.cambios.store');
+    Route::post('mantenimiento/equipamiento/piezas/{pieza}/recargas', [PiezaEquipamientoController::class, 'recargar'])
+        ->name('mantenimiento.equipamiento.piezas.recargas.store');
     Route::put('mantenimiento/equipamiento/piezas/{pieza}', [PiezaEquipamientoController::class, 'update'])
         ->name('mantenimiento.equipamiento.piezas.update');
     Route::post('mantenimiento/equipamiento/{vehiculo}/reposiciones', [ReposicionEquipamientoController::class, 'store'])
@@ -513,6 +518,13 @@ Route::middleware('auth')->group(function () {
         Route::post('ingresos/{ingreso}/comprobante', [IngresoAlmacenController::class, 'reemplazarComprobante'])->name('ingresos.comprobante.update');
         Route::post('ingresos/{ingreso}/completar', [IngresoAlmacenController::class, 'completar'])->name('ingresos.completar');
         Route::post('ingresos/{ingreso}/anular', [IngresoAlmacenController::class, 'anular'])->name('ingresos.anular');
+
+        // Recargas de extintores: lo que espera recarga se envía a un
+        // proveedor y al volver queda listo para entregar.
+        Route::get('recargas', [RecargaEquipamientoController::class, 'index'])->name('recargas.index');
+        Route::post('recargas', [RecargaEquipamientoController::class, 'store'])->name('recargas.store');
+        Route::post('recargas/{recarga}/recibir', [RecargaEquipamientoController::class, 'recibir'])->name('recargas.recibir');
+        Route::delete('recargas/{recarga}', [RecargaEquipamientoController::class, 'destroy'])->name('recargas.destroy');
 
         Route::get('salidas', [SalidaAlmacenController::class, 'index'])->name('salidas.index');
         Route::get('salidas/crear', [SalidaAlmacenController::class, 'create'])->name('salidas.create');

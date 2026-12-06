@@ -37,6 +37,8 @@ export type ItemCarreta = {
     lleva_vencimiento: boolean;
     /** Cada una lleva su código propio. */
     por_pieza: boolean;
+    /** Al vencer se manda a recargar (el extintor): se cambia por otro. */
+    se_recarga: boolean;
     /** Las que la unidad tiene, ya con código. */
     piezas: PiezaEquipamiento[];
     /** Las que tiene y todavía no llevan código. */
@@ -211,7 +213,37 @@ export type EquipamientoDeConductor = {
 export type PiezaEnAlmacen = {
     id: number;
     codigo: string;
+    item_id: number;
+    item: string;
     descripcion: string | null;
+    vence_el: string | null;
     /** La placa de la unidad que la devolvió. */
     vino_de: string | null;
+};
+
+/** Un envío de extintores a recargar. */
+export type RecargaDeEquipamiento = {
+    id: number;
+    numero: string;
+    proveedor: string;
+    enviado_el: string;
+    /** Null mientras siguen donde el proveedor. */
+    recibido_el: string | null;
+    costo: number | null;
+    observacion: string | null;
+    usuario: string | null;
+    /** El vale de gasto con que se pidió pagar la recarga. */
+    vale: {
+        id: number;
+        numero: string;
+        situacion: string;
+        monto: number;
+    } | null;
+    piezas: {
+        id: number;
+        codigo: string;
+        item: string;
+        vencia_el: string | null;
+        vence_el: string | null;
+    }[];
 };

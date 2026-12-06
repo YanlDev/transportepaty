@@ -350,8 +350,8 @@ class EquipamientoCarretaController extends Controller
         $this->authorize('create', ConteoEquipamiento::class);
 
         /** @var array{item_equipamiento_id: int, cantidad: int, fecha: string, pieza_equipamiento_id?: int|null, motivo?: string|null} $datos */
-        $datos = $request->validated();
-        $movimiento = $reingresos->registrar($vehiculo, $datos, $request->user()?->id);
+        $datos = $request->safe()->except('para_recargar');
+        $movimiento = $reingresos->registrar($vehiculo, [...$datos, 'para_recargar' => $request->boolean('para_recargar')], $request->user()?->id);
 
         return back()->with('toast', [
             'type' => 'success',

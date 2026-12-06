@@ -246,6 +246,7 @@ class EquipamientoDeUnidades
                 'articulo_id' => $item->articulo_id,
                 'lleva_vencimiento' => $item->lleva_vencimiento,
                 'por_pieza' => $item->por_pieza,
+                'se_recarga' => $item->se_recarga,
                 'piezas' => array_values($piezas->map(fn (PiezaEquipamiento $pieza): array => [
                     'id' => $pieza->id,
                     'codigo' => $pieza->codigo,

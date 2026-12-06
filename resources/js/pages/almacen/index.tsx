@@ -523,6 +523,20 @@ function Stock({ articulo }: { articulo: ArticuloStock }) {
                     {formatearCantidad(articulo.segunda_mano)} de segunda mano
                 </span>
             )}
+            {articulo.por_recargar + articulo.en_recarga > 0 && (
+                <span className="block text-xs font-normal text-amber-700 dark:text-amber-400">
+                    {[
+                        articulo.por_recargar > 0
+                            ? `${articulo.por_recargar} por recargar`
+                            : null,
+                        articulo.en_recarga > 0
+                            ? `${articulo.en_recarga} en recarga`
+                            : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </span>
+            )}
         </span>
     );
 }

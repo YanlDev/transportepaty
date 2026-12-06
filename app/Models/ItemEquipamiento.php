@@ -20,13 +20,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property AplicaEquipamiento $aplica_a
  * @property bool $lleva_vencimiento
  * @property bool $por_pieza Cada una lleva su código propio (extintor, botiquín).
+ * @property bool $se_recarga Al vencer no se bota: se manda a recargar (el extintor).
  * @property string|null $prefijo Con qué letras empieza el código de sus piezas.
  * @property int|null $minimo
  * @property int $orden
  * @property bool $activo
  * @property-read Articulo|null $articulo
  */
-#[Fillable(['nombre', 'articulo_id', 'aplica_a', 'lleva_vencimiento', 'por_pieza', 'prefijo', 'minimo', 'orden', 'activo'])]
+#[Fillable(['nombre', 'articulo_id', 'aplica_a', 'lleva_vencimiento', 'por_pieza', 'se_recarga', 'prefijo', 'minimo', 'orden', 'activo'])]
 class ItemEquipamiento extends Model
 {
     use RegistraHistorial;
@@ -62,6 +63,7 @@ class ItemEquipamiento extends Model
             'aplica_a' => AplicaEquipamiento::class,
             'lleva_vencimiento' => 'boolean',
             'por_pieza' => 'boolean',
+            'se_recarga' => 'boolean',
             'minimo' => 'integer',
             'orden' => 'integer',
             'activo' => 'boolean',
