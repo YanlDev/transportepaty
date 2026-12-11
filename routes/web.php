@@ -153,6 +153,7 @@ Route::middleware('auth')->group(function () {
         ->name('novedades.levantar');
 
     Route::get('viajes', [ViajeController::class, 'index'])->name('viajes.index');
+    Route::get('viajes/exportar', [ViajeController::class, 'exportar'])->name('viajes.exportar');
     Route::post('viajes', [ViajeController::class, 'store'])->name('viajes.store');
     Route::get('viajes/manual', [ViajeController::class, 'create'])->name('viajes.manual.create');
     Route::post('viajes/manual', [ViajeController::class, 'storeManual'])->name('viajes.manual.store');

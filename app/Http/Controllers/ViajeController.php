@@ -15,10 +15,14 @@ use App\Models\Conductor;
 use App\Models\Factura;
 use App\Models\Vehiculo;
 use App\Models\Viaje;
+use App\Services\ExportadorGuias;
 use App\Services\FileUploadService;
 use App\Services\ImportadorViaje;
+use App\Services\RegistroDeEgresos;
+use App\Services\RelojOperativo;
 use App\Services\Sunat\BajaGre;
 use App\Services\Sunat\BajaRechazada;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +31,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ViajeController extends Controller
 {
@@ -34,21 +39,13 @@ class ViajeController extends Controller
     {
         $this->authorize('viewAny', Viaje::class);
 
-        $filtros = [
-            'buscar' => $request->string('buscar')->trim()->value(),
-            'cliente' => $request->string('cliente')->trim()->value(),
-            'destino_ciudad' => $request->string('destino_ciudad')->trim()->value(),
-            'tipo_carga' => $request->string('tipo_carga')->trim()->value(),
-        ];
+        $filtros = $this->filtros($request);
 
         // Las facturas de cada GR solo para quien ve la cobranza: el visor ve
         // la operación, no los montos ni los documentos de cobro.
         $veFacturas = $request->user()?->can('viewAny', Factura::class) ?? false;
 
-        $viajes = Viaje::query()
-            // Las GR anuladas se listan igual —en gris— para que se vea que
-            // existieron y por qué no cuentan; en el resto del sistema no están.
-            ->conAnuladas()
+        $viajes = $this->consultaFiltrada($filtros)
             // `media` va acá también: sin precargarla, `getFirstMediaUrl()` de
             // más abajo dispara una consulta por viaje de la página (N+1).
             ->with([
@@ -64,19 +61,6 @@ class ViajeController extends Controller
                 'facturas' => fn ($query) => $query->orderBy('fecha_emision')->orderBy('facturas.id'),
                 'facturas.media',
             ]))
-            ->when($filtros['buscar'], fn ($query, string $buscar) => $query->buscando($buscar))
-            ->when($filtros['cliente'], fn ($query, string $cliente) => $query->where('cliente', $cliente))
-            ->when($filtros['tipo_carga'], fn ($query, string $tipoCarga) => $query->where('tipo_carga', $tipoCarga))
-            ->when($filtros['destino_ciudad'], function ($query, string $ciudad): void {
-                // `destino_ciudad` no es una columna —se deriva de `destino`
-                // en el modelo (ver `Viaje::ciudadDesde`)—, así que acá se
-                // busca por el patrón de texto que ese método asume: la
-                // ciudad entre guiones, o al final si la dirección es corta.
-                $query->where(function ($query) use ($ciudad): void {
-                    $query->whereLike('destino', "%- {$ciudad} -%")
-                        ->orWhereLike('destino', "%- {$ciudad}");
-                });
-            })
             ->orderByDesc('fecha_traslado')
             ->orderByDesc('numero_gr')
             ->paginate(25)
@@ -119,7 +103,145 @@ class ViajeController extends Controller
             'tiposCarga' => fn (): array => TipoCarga::opcionesDeViaje(),
             'clientes' => fn (): array => Viaje::opcionesDeCliente(),
             'ciudadesDestino' => fn (): array => $this->opcionesCiudadesDestino(),
+            'meses' => fn (): array => $this->opcionesMeses(),
         ]);
+    }
+
+    /**
+     * Las GR que se ven en pantalla, en Excel y sin paginar: el listado
+     * completo para auditar los correlativos del periodo.
+     */
+    public function exportar(Request $request, ExportadorGuias $exportador): BinaryFileResponse
+    {
+        $this->authorize('viewAny', Viaje::class);
+
+        $filtros = $this->filtros($request);
+        $veFacturas = $request->user()?->can('viewAny', Factura::class) ?? false;
+
+        $viajes = $this->consultaFiltrada($filtros)
+            ->with(['anuladaPor:id,name', 'parada.vuelta:id,codigo'])
+            ->when($veFacturas, fn ($query) => $query->with('facturas:id,numero'))
+            ->get();
+
+        // Los saltos se miden contra todas las GR del periodo, no solo las
+        // que dejó el cliente o la búsqueda: un número de otro cliente no
+        // falta, solo no se filtró.
+        $delPeriodo = $this->consultaFiltrada([...$filtros, 'buscar' => null, 'cliente' => null, 'destino_ciudad' => null, 'tipo_carga' => null])
+            ->get(['id', 'numero_gr', 'fecha_emision', 'anulada_at']);
+
+        $ruta = tempnam(sys_get_temp_dir(), 'guias');
+
+        $exportador->libro($viajes, $delPeriodo, $this->tituloDelPeriodo($filtros), $veFacturas, $ruta);
+
+        return response()
+            ->download($ruta, 'guias-de-remision-'.($filtros['mes'] ?? RelojOperativo::hoy()).'.xlsx')
+            ->deleteFileAfterSend();
+    }
+
+    /**
+     * Los filtros llegan por la URL: lo que no se entiende se ignora en vez
+     * de romper la pantalla. El periodo es el de emisión de la GR, que es
+     * el que manda en el correlativo.
+     *
+     * @return array{buscar: string, cliente: string, destino_ciudad: string, tipo_carga: string, desde: string|null, hasta: string|null, mes: string|null}
+     */
+    private function filtros(Request $request): array
+    {
+        $mes = $request->string('mes')->value();
+
+        return [
+            'buscar' => $request->string('buscar')->trim()->value(),
+            'cliente' => $request->string('cliente')->trim()->value(),
+            'destino_ciudad' => $request->string('destino_ciudad')->trim()->value(),
+            'tipo_carga' => $request->string('tipo_carga')->trim()->value(),
+            'desde' => $this->dia($request->string('desde')->value()),
+            'hasta' => $this->dia($request->string('hasta')->value()),
+            'mes' => $this->dia($mes.'-01') === null ? null : $mes,
+        ];
+    }
+
+    /**
+     * Un día `AAAA-MM-DD` que existe, o null.
+     */
+    private function dia(string $texto): ?string
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $partes) !== 1) {
+            return null;
+        }
+
+        return checkdate((int) $partes[2], (int) $partes[3], (int) $partes[1]) ? $texto : null;
+    }
+
+    /**
+     * La consulta del listado con sus filtros, sin orden de pantalla ni
+     * paginar: la comparten la pantalla y el Excel.
+     *
+     * @param  array{buscar: string|null, cliente: string|null, destino_ciudad: string|null, tipo_carga: string|null, desde: string|null, hasta: string|null, mes: string|null}  $filtros
+     * @return Builder<Viaje>
+     */
+    private function consultaFiltrada(array $filtros): Builder
+    {
+        [$desde, $hasta] = $filtros['mes'] !== null
+            ? [$filtros['mes'].'-01', CarbonImmutable::parse($filtros['mes'].'-01')->endOfMonth()->toDateString()]
+            : [$filtros['desde'], $filtros['hasta']];
+
+        return Viaje::query()
+            // Las GR anuladas se listan igual —en gris— para que se vea que
+            // existieron y por qué no cuentan; en el resto del sistema no están.
+            ->conAnuladas()
+            ->when($filtros['buscar'], fn ($query, string $buscar) => $query->buscando($buscar))
+            ->when($filtros['cliente'], fn ($query, string $cliente) => $query->where('cliente', $cliente))
+            ->when($filtros['tipo_carga'], fn ($query, string $tipoCarga) => $query->where('tipo_carga', $tipoCarga))
+            ->when($filtros['destino_ciudad'], function ($query, string $ciudad): void {
+                // `destino_ciudad` no es una columna —se deriva de `destino`
+                // en el modelo (ver `Viaje::ciudadDesde`)—, así que acá se
+                // busca por el patrón de texto que ese método asume: la
+                // ciudad entre guiones, o al final si la dirección es corta.
+                $query->where(function ($query) use ($ciudad): void {
+                    $query->whereLike('destino', "%- {$ciudad} -%")
+                        ->orWhereLike('destino', "%- {$ciudad}");
+                });
+            })
+            ->when($desde, fn ($query, string $dia) => $query->whereDate('fecha_emision', '>=', $dia))
+            ->when($hasta, fn ($query, string $dia) => $query->whereDate('fecha_emision', '<=', $dia));
+    }
+
+    /**
+     * Los meses en que se emitió alguna GR, del más reciente al más viejo,
+     * como atajos del filtro de fechas.
+     *
+     * @return array<int, array{value: string, label: string}>
+     */
+    private function opcionesMeses(): array
+    {
+        return Viaje::query()
+            ->conAnuladas()
+            ->toBase()
+            ->pluck('fecha_emision')
+            ->map(fn (string $momento): string => substr($momento, 0, 7))
+            ->unique()
+            ->sortDesc()
+            ->values()
+            ->map(fn (string $mes): array => ['value' => $mes, 'label' => RegistroDeEgresos::etiquetaDeMes($mes)])
+            ->all();
+    }
+
+    /**
+     * @param  array{desde: string|null, hasta: string|null, mes: string|null}  $filtros
+     */
+    private function tituloDelPeriodo(array $filtros): string
+    {
+        $corta = fn (string $dia): string => CarbonImmutable::parse($dia)->format('d/m/Y');
+
+        $periodo = match (true) {
+            $filtros['mes'] !== null => 'emitidas en '.mb_strtolower(RegistroDeEgresos::etiquetaDeMes($filtros['mes'])),
+            $filtros['desde'] !== null && $filtros['hasta'] !== null => 'emitidas del '.$corta($filtros['desde']).' al '.$corta($filtros['hasta']),
+            $filtros['desde'] !== null => 'emitidas desde el '.$corta($filtros['desde']),
+            $filtros['hasta'] !== null => 'emitidas hasta el '.$corta($filtros['hasta']),
+            default => 'al '.RelojOperativo::fechaDeHoy()->format('d/m/Y'),
+        };
+
+        return 'Guías de remisión '.$periodo;
     }
 
     /**

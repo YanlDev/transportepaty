@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    Download,
     FilePenLine,
     FileStack,
     Route,
@@ -13,6 +14,7 @@ import viajes, { create } from '@/actions/App/Http/Controllers/ViajeController';
 import { AccionPrincipalMovil } from '@/components/accion-principal-movil';
 import { EmptyState } from '@/components/empty-state';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
+import { FiltroRangoFechas } from '@/components/filtro-rango-fechas';
 import { FiltroSelect } from '@/components/filtro-select';
 import { FiltrosBarra } from '@/components/filtros-barra';
 import { ListadoResponsivo } from '@/components/listado-responsivo';
@@ -42,6 +44,8 @@ type Props = {
     tiposCarga: EnumOption[];
     clientes: EnumOption[];
     ciudadesDestino: EnumOption[];
+    /** Meses con GR emitidas, como atajos del filtro de fechas. */
+    meses: EnumOption[];
 };
 
 export default function ViajesIndex({
@@ -51,6 +55,7 @@ export default function ViajesIndex({
     tiposCarga,
     clientes,
     ciudadesDestino,
+    meses,
 }: Props) {
     const { puede } = usePermisos();
     const puedeRegistrar = puede('viajes.registrar');
@@ -60,7 +65,15 @@ export default function ViajesIndex({
         filtros.cliente,
         filtros.destino_ciudad,
         filtros.tipo_carga,
+        filtros.mes ?? filtros.desde ?? filtros.hasta,
     ].filter(Boolean).length;
+
+    // El Excel sale con los mismos filtros que la pantalla, sin paginar.
+    const descarga = viajes.exportar({
+        query: Object.fromEntries(
+            Object.entries({ ...filtros, buscar }).filter(([, valor]) => valor),
+        ),
+    }).url;
     const [viajeSeleccionado, setViajeSeleccionado] =
         useState<ViajeListItem | null>(null);
     const filas = agruparViajes(paginador.data);
@@ -92,12 +105,20 @@ export default function ViajesIndex({
                 descripcion="Al subir una GR, queda en «GR por asignar» hasta que alguien la pone en el ticket de su unidad."
                 icono={Route}
                 acciones={
-                    <Button asChild variant="outline">
-                        <Link href={guiasRutas.index().url}>
-                            <FileStack className="size-4" />
-                            GR por asignar
-                        </Link>
-                    </Button>
+                    <>
+                        <Button asChild variant="outline">
+                            <a href={descarga}>
+                                <Download className="size-4" />
+                                Descargar Excel
+                            </a>
+                        </Button>
+                        <Button asChild variant="outline">
+                            <Link href={guiasRutas.index().url}>
+                                <FileStack className="size-4" />
+                                GR por asignar
+                            </Link>
+                        </Button>
+                    </>
                 }
             />
 
@@ -163,6 +184,9 @@ export default function ViajesIndex({
                         cliente: null,
                         destino_ciudad: null,
                         tipo_carga: null,
+                        desde: null,
+                        hasta: null,
+                        mes: null,
                     })
                 }
             >
@@ -186,6 +210,14 @@ export default function ViajesIndex({
                     todos="Todos los tipos de carga"
                     etiqueta="Carga"
                     opciones={tiposCarga}
+                />
+                <FiltroRangoFechas
+                    desde={filtros.desde}
+                    hasta={filtros.hasta}
+                    mes={filtros.mes}
+                    meses={meses}
+                    onCambio={aplicar}
+                    etiqueta="Emitida el"
                 />
             </FiltrosBarra>
 
