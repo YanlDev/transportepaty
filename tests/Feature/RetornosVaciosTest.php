@@ -252,3 +252,30 @@ it('registers a past empty return from the console, also on a closed ticket', fu
 
     $this->artisan('transpaty:retorno-vacio', ['placa' => 'ZZZ-000', 'fecha' => '2026-11-28'])->assertFailed();
 });
+
+it('still registers and hangs the return when the catalog renamed it and sends it to Juliaca', function (): void {
+    $this->aMina->update([
+        'nombre' => 'Retorno Pisco - Juliaca (Vacio)',
+        'paradas' => [['zona_origen' => 'pisco', 'zona_destino' => 'juliaca', 'tipo_carga' => 'vacio']],
+    ]);
+    $siguiente = guiaDeLaUnidad($this->ticket, DIRECCION_MINA, DIRECCION_PISCO, now()->toDateString());
+
+    $this->artisan('transpaty:retorno-vacio', ['placa' => $this->ticket->tracto->placa, 'fecha' => now()->subDays(2)->format('d/m/Y')])->assertSuccessful();
+
+    $retorno = RetornoVacio::query()->sole();
+
+    expect($retorno->zona_destino)->toBe(ZonaRuta::Juliaca)
+        ->and($retorno->rutaVuelta->ruta_id)->toBe($this->aMina->id)
+        ->and($retorno->viaje_id)->toBe($siguiente->id);
+});
+
+it('hangs a return to Juliaca on the next GR that leaves the mine when it arrives later', function (): void {
+    $this->aMina->update(['paradas' => [['zona_origen' => 'pisco', 'zona_destino' => 'juliaca', 'tipo_carga' => 'vacio']]]);
+    $retorno = app(RetornosVacios::class)->registrar($this->ticket, $this->aMina, now()->subDays(2));
+
+    expect($retorno->estaColgado())->toBeFalse();
+
+    $concentrado = guiaDeLaUnidad($this->ticket, DIRECCION_MINA, DIRECCION_PISCO, now()->toDateString());
+
+    expect($retorno->fresh()->viaje_id)->toBe($concentrado->id);
+});

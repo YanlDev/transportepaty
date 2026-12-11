@@ -107,7 +107,8 @@ class RetornosVacios
 
     /**
      * Cuelga el retorno de la primera GR de su unidad que sale de donde fue
-     * a cargar, desde el día en que la liberaron. Null si esa GR todavía no
+     * a cargar (si volvió a Juliaca, también la de la mina), desde el día en
+     * que la liberaron. Null si esa GR todavía no
      * está en el sistema: sigue esperando.
      */
     public function colgar(RetornoVacio $retorno): ?Viaje
@@ -124,7 +125,7 @@ class RetornosVacios
             ->orderBy('id')
             ->limit(30)
             ->get()
-            ->first(fn (Viaje $viaje): bool => ZonaRuta::desdeDireccion($viaje->origen) === $retorno->zona_destino);
+            ->first(fn (Viaje $viaje): bool => in_array(ZonaRuta::desdeDireccion($viaje->origen), $retorno->zonasDeCarga(), true));
 
         if ($guia === null) {
             return null;
@@ -141,7 +142,9 @@ class RetornosVacios
      */
     public function alLlegarViaje(Viaje $viaje): ?RetornoVacio
     {
-        if ($viaje->tracto_id === null || $viaje->anulada_at !== null) {
+        $zona = ZonaRuta::desdeDireccion($viaje->origen);
+
+        if ($viaje->tracto_id === null || $viaje->anulada_at !== null || $zona === null) {
             return null;
         }
 
@@ -149,7 +152,7 @@ class RetornosVacios
             ->esperandoGuia()
             ->where('tracto_id', $viaje->tracto_id)
             ->where('fecha', '<=', $viaje->fecha_traslado->toDateString())
-            ->where('zona_destino', ZonaRuta::desdeDireccion($viaje->origen)?->value)
+            ->whereIn('zona_destino', RetornoVacio::destinosPagadosDesde($zona))
             ->orderBy('fecha')
             ->orderBy('id')
             ->first();

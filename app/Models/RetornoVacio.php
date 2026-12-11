@@ -70,6 +70,40 @@ class RetornoVacio extends Model
         return $origen.' → '.$this->zona_destino->label();
     }
 
+    /**
+     * Las zonas de donde puede salir la GR que paga este retorno. Si vuelve
+     * vacía a Juliaca, la carga igual sale de la mina: de Juliaca sube.
+     *
+     * @return list<ZonaRuta>
+     */
+    public function zonasDeCarga(): array
+    {
+        return self::zonasQueCarganPara($this->zona_destino);
+    }
+
+    /**
+     * @return list<ZonaRuta>
+     */
+    public static function zonasQueCarganPara(ZonaRuta $destino): array
+    {
+        return $destino === ZonaRuta::Juliaca ? [ZonaRuta::Juliaca, ZonaRuta::Mina] : [$destino];
+    }
+
+    /**
+     * Los destinos de retorno que se pagan con una GR que sale de esta zona:
+     * la de la mina paga el vacío a la mina y el vacío a Juliaca.
+     *
+     * @return list<string>
+     */
+    public static function destinosPagadosDesde(ZonaRuta $origen): array
+    {
+        return collect(ZonaRuta::cases())
+            ->filter(fn (ZonaRuta $destino): bool => in_array($origen, self::zonasQueCarganPara($destino), true))
+            ->map(fn (ZonaRuta $destino): string => $destino->value)
+            ->values()
+            ->all();
+    }
+
     public function estaColgado(): bool
     {
         return $this->viaje_id !== null;

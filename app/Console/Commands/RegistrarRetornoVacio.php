@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\TipoCarga;
+use App\Enums\ZonaRuta;
 use App\Models\Ruta;
 use App\Models\User;
 use App\Models\Vehiculo;
@@ -22,10 +24,6 @@ use Illuminate\Validation\ValidationException;
 #[Description('Registra un retorno vacío que ya pasó en el ticket que la unidad tenía ese día, también si el ticket ya cerró')]
 class RegistrarRetornoVacio extends Command
 {
-    private const A_MINA = 'Retorno vacío a mina';
-
-    private const DEL_CALLAO = 'Retorno vacío Callao – Pisco';
-
     public function handle(RetornosVacios $retornos): int
     {
         $placa = strtoupper(str_replace('-', '', (string) $this->argument('placa')));
@@ -54,11 +52,19 @@ class RegistrarRetornoVacio extends Command
             return self::FAILURE;
         }
 
-        $nombre = $this->option('callao') ? self::DEL_CALLAO : self::A_MINA;
-        $ruta = Ruta::query()->where('nombre', $nombre)->where('cobra_retorno_vacio', true)->first();
+        // Por de dónde sale el vacío y no por el nombre: el nombre lo cambian en el catálogo.
+        $desde = $this->option('callao') ? ZonaRuta::Lima : ZonaRuta::Pisco;
+        $ruta = Ruta::query()
+            ->where('cobra_retorno_vacio', true)
+            ->where('activa', true)
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Ruta $ruta): bool => collect($ruta->paradas)->contains(
+                fn (array $parada): bool => ($parada['tipo_carga'] ?? null) === TipoCarga::Vacio->value && ($parada['zona_origen'] ?? null) === $desde->value,
+            ));
 
         if ($ruta === null) {
-            $this->components->error("Falta la ruta «{$nombre}» en el catálogo.");
+            $this->components->error("Falta en el catálogo la ruta de retorno vacío que sale de {$desde->label()}.");
 
             return self::FAILURE;
         }
