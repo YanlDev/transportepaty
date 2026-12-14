@@ -45,6 +45,6 @@ class FacturaPolicy
 
     public function restaurar(User $user, Factura $factura): bool
     {
-        return $factura->estaAnulada() && $user->checkPermissionTo(Permiso::CobranzaAnular);
+        return $factura->estaAnulada() && ! $factura->cedioSuNumero() && $user->checkPermissionTo(Permiso::CobranzaAnular);
     }
 }

@@ -45,16 +45,16 @@ class StoreFacturaRequest extends FormRequest
 
     /**
      * El mismo número escrito de otra forma (`E001-014393` por `E001-14393`)
-     * es la misma factura: registrarla otra vez duplicaría su monto.
+     * es la misma factura: registrarla otra vez duplicaría su monto. Una
+     * anulada no lo impide: se anuló porque se cargó mal, y la nueva toma
+     * su número.
      */
     private function numeroSinRepetir(string $attribute, mixed $value, Closure $fail): void
     {
         $existente = is_string($value) ? Factura::conMismoNumero($value) : null;
 
-        if ($existente !== null) {
-            $fail($existente->estaAnulada()
-                ? "La factura {$existente->numero} está anulada: restáurala desde «Facturas anuladas» en vez de registrarla de nuevo."
-                : "Esa factura ya está registrada como {$existente->numero}.");
+        if ($existente !== null && ! $existente->estaAnulada()) {
+            $fail("Esa factura ya está registrada como {$existente->numero}.");
         }
     }
 

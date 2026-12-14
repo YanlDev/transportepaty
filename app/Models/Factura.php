@@ -166,6 +166,12 @@ class Factura extends Model implements HasMedia
      */
     public const SIN_ANULADAS = 'sin-anuladas';
 
+    /**
+     * Lo que se le agrega al número de una anulada cuando otra factura se
+     * registra de nuevo con ese número.
+     */
+    public const MARCA_NUMERO_LIBERADO = ' · anulada #';
+
     protected static function booted(): void
     {
         // Una factura anulada no es plata: no cuenta en la cobranza ni cubre
@@ -375,6 +381,29 @@ class Factura extends Model implements HasMedia
     public function estaAnulada(): bool
     {
         return $this->anulada_at !== null;
+    }
+
+    /**
+     * Le cede su número a la factura que se registra de nuevo, bien hecha:
+     * la anulada queda como «E001-14819 · anulada #448», con su motivo y sus
+     * GR, y el número limpio pasa a la nueva. Se escribe directo, sin los
+     * eventos del modelo: no se corrige nada de la factura, solo se aparta.
+     */
+    public function liberarNumero(): void
+    {
+        $numero = $this->numero.self::MARCA_NUMERO_LIBERADO.$this->id;
+
+        self::query()->conAnuladas()->whereKey($this->id)->update(['numero' => $numero]);
+        $this->setRawAttributes([...$this->getAttributes(), 'numero' => $numero], sync: true);
+    }
+
+    /**
+     * Si ya cedió su número a otra: entonces no se restaura, la que cobra es
+     * la nueva.
+     */
+    public function cedioSuNumero(): bool
+    {
+        return str_contains($this->numero, self::MARCA_NUMERO_LIBERADO);
     }
 
     /**

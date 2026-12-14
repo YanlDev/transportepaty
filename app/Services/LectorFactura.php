@@ -119,6 +119,9 @@ class LectorFactura
      * - En la descripción de cada línea, como hacen las facturas de Minsur:
      *   «GUIA DE REM. REMITENTE NRO. T007-10001 / G.TRANSP. EG03-12452».
      *
+     * - En la descripción, como un rango: «G. TRANSPORTES NROS. EG03-12518
+     *   AL 12526» son las nueve GR de la 12518 a la 12526.
+     *
      * Las GR-remitente no cuentan: no son documentos de la empresa. Tampoco
      * las de otro transportista que se mencionan sin el prefijo «G.TRANSP.»
      * («GUIAS TRANSPORTISTAS SOCORRO: EG03-52982» es una GR de Socorro).
@@ -129,7 +132,7 @@ class LectorFactura
     {
         $patrones = [
             '/TRANSPORTISTA(?: - BIENES FISCALIZABLES)?\s*:\s*([A-Z0-9]{4})\s+(\d+)/u',
-            '/\bG\.\s?TRANSP(?:ORTISTA)?\.?\s*(?:NRO\.?\s*)?([A-Z0-9]{4})\s?-\s?(\d+)/u',
+            '/\bG\.\s?TRANSP(?:ORTISTAS?|ORTES)?\.?\s*(?:NROS?\.?\s*)?([A-Z0-9]{4})\s?-\s?(\d+)(?:\s+AL\s+(\d+))?/u',
         ];
 
         $guias = [];
@@ -138,7 +141,19 @@ class LectorFactura
             preg_match_all($patron, $plano, $coincidencias, PREG_SET_ORDER);
 
             foreach ($coincidencias as $coincidencia) {
-                $guias[] = sprintf('%s-%08d', $coincidencia[1], (int) $coincidencia[2]);
+                $desde = (int) $coincidencia[2];
+                $hasta = isset($coincidencia[3]) ? (int) $coincidencia[3] : $desde;
+
+                // Un rango que no sube, o tan largo que no es un reparto, se
+                // toma como la primera GR sola: mejor una por asociar que
+                // cien inventadas.
+                if ($hasta < $desde || $hasta - $desde > 60) {
+                    $hasta = $desde;
+                }
+
+                foreach (range($desde, $hasta) as $numero) {
+                    $guias[] = sprintf('%s-%08d', $coincidencia[1], $numero);
+                }
             }
         }
 

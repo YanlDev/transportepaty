@@ -400,20 +400,62 @@ it('restores an anulada factura with the viajes it had', function (): void {
         ->and($restaurada->viajes()->pluck('viajes.id')->all())->toEqualCanonicalizing($viajes->modelKeys());
 });
 
-it('does not let the number of an anulada factura be used again, nor the factura be edited', function (): void {
+/**
+ * Se anula porque se cargó mal: la factura se registra de nuevo, bien, con
+ * el mismo número. La anulada queda aparte con su motivo y ya no se restaura.
+ */
+it('registers again the number of an anulada factura and keeps the anulada aside', function (): void {
     $factura = Factura::factory()->create(['numero' => 'E001-14700']);
-    $viaje = Viaje::factory()->create();
+    $equivocado = Viaje::factory()->hasAttached($factura, relationship: 'facturas')->create();
+    $correcto = Viaje::factory()->create();
     $contador = actorConRol('contador');
-    $factura->anular('Anulada por error', $contador);
+    $factura->anular('GR equivocada', $contador);
 
-    actingAs($contador)
-        ->post(route('facturas.store'), ['numero' => 'E001-14700', 'fecha_emision' => '2026-11-10', 'total' => 1180, 'moneda' => 'PEN', 'viaje_ids' => [$viaje->id]])
-        ->assertSessionHasErrors('numero');
     actingAs($contador)
         ->patch(route('facturas.update', $factura), ['observacion' => 'x'])
         ->assertForbidden();
+    actingAs($contador)
+        ->post(route('facturas.store'), ['numero' => 'e001-014700', 'fecha_emision' => '2026-11-10', 'total' => 1180, 'moneda' => 'PEN', 'viaje_ids' => [$correcto->id]])
+        ->assertSessionHasNoErrors();
 
-    expect(Factura::query()->conAnuladas()->count())->toBe(1);
+    $nueva = Factura::query()->sole();
+    $anulada = $factura->fresh();
+
+    expect($nueva->numero)->toBe('E001-014700')
+        ->and($nueva->viajes()->pluck('viajes.id')->all())->toBe([$correcto->id])
+        ->and($equivocado->facturas()->count())->toBe(0)
+        ->and($anulada->numero)->toBe("E001-14700 · anulada #{$anulada->id}")
+        ->and($anulada->motivo_anulacion)->toBe('GR equivocada')
+        ->and($anulada->viajes_al_anular)->toBe([$equivocado->id]);
+
+    actingAs($contador)->post(route('facturas.restaurar', $anulada))->assertForbidden();
+    actingAs($contador)
+        ->get(route('contabilidad.index'))
+        ->assertInertia(fn ($page) => $page->where('facturasAnuladas.0.restaurable', false));
+});
+
+it('corrects a numero into the one of an anulada factura', function (): void {
+    $anulada = Factura::factory()->create(['numero' => 'E001-14819']);
+    $anulada->anular('Cargada sobre otra GR', actorConRol('contador'));
+    $mal = Factura::factory()->create(['numero' => 'E001-14891']);
+
+    actingAs(actorConRol('contador'))
+        ->patch(route('facturas.update', $mal), ['numero' => 'E001-14819'])
+        ->assertSessionHasNoErrors();
+
+    expect($mal->fresh()->numero)->toBe('E001-14819')
+        ->and($anulada->fresh()->cedioSuNumero())->toBeTrue();
+});
+
+it('still refuses the number of a factura that is not anulada', function (): void {
+    Factura::factory()->create(['numero' => 'E001-14819']);
+    $viaje = Viaje::factory()->create();
+
+    actingAs(actorConRol('contador'))
+        ->post(route('facturas.store'), datosFactura(['numero' => 'E001-14819', 'viaje_ids' => [$viaje->id]]))
+        ->assertSessionHasErrors(['numero' => 'Esa factura ya está registrada como E001-14819.']);
+
+    expect(session('errors')->get('numero'))->toHaveCount(1);
 });
 
 it('lists the anuladas on the cobranza screen and leaves them out of the money', function (): void {
@@ -854,23 +896,6 @@ it('rejects the same numero de factura written another way', function (string $e
     'sin guion' => 'e00114393',
     'con espacios' => 'E001 - 14393',
 ]);
-
-/**
- * Con el número idéntico al de una anulada, el único aviso es el que dice qué
- * hacer: antes salía primero el genérico «ya ha sido registrado» y lo tapaba.
- */
-it('tells to restore an anulada registered again with the exact same numero', function (): void {
-    $anulada = Factura::factory()->create(['numero' => 'E001-14819']);
-    $anulada->anular('No corresponde al servicio', actorConRol('contador'));
-    $viaje = Viaje::factory()->create();
-
-    actingAs(actorConRol('contador'))
-        ->post(route('facturas.store'), datosFactura(['numero' => 'E001-14819', 'viaje_ids' => [$viaje->id]]))
-        ->assertSessionHasErrors(['numero' => 'La factura E001-14819 está anulada: restáurala desde «Facturas anuladas» en vez de registrarla de nuevo.']);
-
-    expect(session('errors')->get('numero'))->toHaveCount(1)
-        ->and(Factura::query()->conAnuladas()->count())->toBe(1);
-});
 
 it('still takes a different numero of the same serie', function (): void {
     Factura::factory()->create(['numero' => 'E001-14393']);

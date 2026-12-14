@@ -46,6 +46,8 @@ class FacturaController extends Controller
         // enlazados es peor que no haberla creado — se vería como emitida y
         // los viajes seguirían apareciendo por facturar.
         DB::transaction(function () use ($datos, $viajeIds): void {
+            Factura::conMismoNumero($datos['numero'])?->liberarNumero();
+
             // «Facturado a» nace con el cliente de la GR, que es a quien se
             // le factura casi siempre; si no, se corrige en la celda.
             $primerViaje = Viaje::query()->whereIn('id', $viajeIds)->orderBy('id')->first(['cliente', 'cliente_ruc']);
@@ -159,6 +161,10 @@ class FacturaController extends Controller
 
         if (array_key_exists('numero', $datos)) {
             $datos['numero'] = Str::upper(trim($datos['numero']));
+
+            // El número de una anulada se puede tomar: es la misma factura,
+            // cargada bien esta vez.
+            Factura::conMismoNumero($datos['numero'], $factura->id)?->liberarNumero();
         }
 
         // La fecha de pago, la cuenta y el N° de operación ya no se escriben

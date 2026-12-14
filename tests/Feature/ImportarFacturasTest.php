@@ -280,6 +280,42 @@ it('ignores the GR of another transportista mentioned in the description', funct
     expect($campos['gr_transportista'])->toBe(['EG03-00012354']);
 });
 
+it('reads a range of GR cited in the description', function (): void {
+    $campos = (new LectorFactura)->extraerDesdeArchivo(base_path('tests/Fixtures/facturas/factura-minsur-rango-de-gr.pdf'));
+
+    // «G. TRANSPORTES NROS. EG03-12518 AL 12526»: las GR-remitente del mismo
+    // estilo («T008-618 AL 626») no entran.
+    expect($campos['gr_transportista'])->toBe(array_map(fn (int $numero): string => sprintf('EG03-%08d', $numero), range(12518, 12526)));
+});
+
+/**
+ * La factura se anuló porque se cargó sobre la GR equivocada: subir el PDF de
+ * nuevo la registra bien y la anulada queda aparte.
+ */
+it('registers again the PDF of an anulada factura', function (): void {
+    $equivocado = Viaje::factory()->create(['numero_gr' => 'EG03-00012890']);
+    $anulada = Factura::factory()->create(['numero' => 'E001-14819', 'fecha_emision' => '2026-12-10']);
+    $anulada->viajes()->attach($equivocado);
+    $anulada->anular('No corresponde al servicio', actorConRol('contador'));
+
+    foreach (range(12518, 12526) as $numero) {
+        Viaje::factory()->create(['numero_gr' => sprintf('EG03-%08d', $numero)]);
+    }
+
+    actingAs(actorConRol('contador'))
+        ->post(route('facturas.importar'), ['archivos' => [facturaPdf('factura-minsur-rango-de-gr')]])
+        ->assertInertiaFlash('importacion_facturas.0.reconocida', true)
+        ->assertInertiaFlash('importacion_facturas.0.alertas', []);
+
+    $nueva = Factura::query()->sole();
+
+    expect($nueva->numero)->toBe('E001-14819')
+        ->and($nueva->getKey())->not->toBe($anulada->getKey())
+        ->and($nueva->total)->toBe('9463.32')
+        ->and($nueva->viajes()->count())->toBe(9)
+        ->and($anulada->fresh()->cedioSuNumero())->toBeTrue();
+});
+
 it('links every GR a Minsur factura cites in its lines', function (): void {
     $numeros = ['EG03-00012452', 'EG03-00012486', 'EG03-00012489', 'EG03-00012498', 'EG03-00012509', 'EG03-00012510', 'EG03-00012512', 'EG03-00012514', 'EG03-00012515', 'EG03-00012516', 'EG03-00012517', 'EG03-00012528', 'EG03-00012530'];
 

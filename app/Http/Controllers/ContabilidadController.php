@@ -363,7 +363,7 @@ class ContabilidadController extends Controller
                 'anulada_el' => $factura->anulada_at?->toDateString(),
                 'anulada_por' => $factura->anuladaPor?->name,
                 'guias' => array_values(array_filter(array_map(fn (int $id): ?string => $guias->get($id), $factura->viajes_al_anular ?? []))),
-                'restaurable' => $puedeRestaurar,
+                'restaurable' => $puedeRestaurar && ! $factura->cedioSuNumero(),
             ])
             ->all());
     }

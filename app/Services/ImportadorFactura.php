@@ -63,12 +63,15 @@ class ImportadorFactura
             return $this->noReconocida($nombre, "La factura {$campos['numero']} es de un mes cerrado: reábrelo para subirla.");
         }
 
-        // Una anulada no se pisa con el PDF: alguien decidió sacarla.
-        if (Factura::conMismoNumero($campos['numero'])?->estaAnulada()) {
-            return $this->noReconocida($nombre, "La factura {$campos['numero']} está anulada: restáurala desde «Facturas anuladas» si corresponde.");
-        }
-
         return DB::transaction(function () use ($archivo, $campos, $nombre): array {
+            // Una anulada no se pisa con el PDF: se anuló porque se cargó mal,
+            // así que queda aparte con su historia y el PDF entra como nueva.
+            $anulada = Factura::conMismoNumero($campos['numero']);
+
+            if ($anulada?->estaAnulada()) {
+                $anulada->liberarNumero();
+            }
+
             // La que se cargó a mano puede tener el número escrito de otra
             // forma (`E001-014393`): es la misma, no una segunda factura.
             $factura = Factura::conMismoNumero($campos['numero'])?->fresh()
