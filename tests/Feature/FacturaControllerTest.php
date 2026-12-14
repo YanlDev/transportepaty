@@ -855,6 +855,23 @@ it('rejects the same numero de factura written another way', function (string $e
     'con espacios' => 'E001 - 14393',
 ]);
 
+/**
+ * Con el número idéntico al de una anulada, el único aviso es el que dice qué
+ * hacer: antes salía primero el genérico «ya ha sido registrado» y lo tapaba.
+ */
+it('tells to restore an anulada registered again with the exact same numero', function (): void {
+    $anulada = Factura::factory()->create(['numero' => 'E001-14819']);
+    $anulada->anular('No corresponde al servicio', actorConRol('contador'));
+    $viaje = Viaje::factory()->create();
+
+    actingAs(actorConRol('contador'))
+        ->post(route('facturas.store'), datosFactura(['numero' => 'E001-14819', 'viaje_ids' => [$viaje->id]]))
+        ->assertSessionHasErrors(['numero' => 'La factura E001-14819 está anulada: restáurala desde «Facturas anuladas» en vez de registrarla de nuevo.']);
+
+    expect(session('errors')->get('numero'))->toHaveCount(1)
+        ->and(Factura::query()->conAnuladas()->count())->toBe(1);
+});
+
 it('still takes a different numero of the same serie', function (): void {
     Factura::factory()->create(['numero' => 'E001-14393']);
     $viaje = Viaje::factory()->create();

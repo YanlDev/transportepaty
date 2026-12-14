@@ -27,7 +27,7 @@ class PatchFacturaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'numero' => ['sometimes', 'required', 'string', 'max:30', Rule::unique('facturas', 'numero')->ignore($this->factura()), $this->numeroSinRepetir(...)],
+            'numero' => ['sometimes', 'required', 'string', 'max:30', $this->numeroSinRepetir(...)],
             // Corregible pero no borrable: la columna no admite null y una
             // factura sin fecha de emisión no existe.
             'fecha_emision' => ['sometimes', 'required', 'date'],

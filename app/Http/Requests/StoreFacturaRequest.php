@@ -32,7 +32,7 @@ class StoreFacturaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'numero' => ['required', 'string', 'max:30', Rule::unique('facturas', 'numero'), $this->numeroSinRepetir(...)],
+            'numero' => ['required', 'string', 'max:30', $this->numeroSinRepetir(...)],
             'fecha_emision' => ['nullable', 'date'],
             'monto' => ['nullable', 'numeric', 'min:0.01', 'max:99999999.99'],
             'moneda' => ['nullable', Rule::enum(Moneda::class)],
