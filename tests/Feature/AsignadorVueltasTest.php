@@ -7,6 +7,7 @@ use App\Enums\TipoVehiculo;
 use App\Enums\ZonaRuta;
 use App\Models\Conductor;
 use App\Models\ParadaVuelta;
+use App\Models\RevisionTaller;
 use App\Models\Vehiculo;
 use App\Models\Viaje;
 use App\Models\Vuelta;
@@ -352,4 +353,41 @@ it('offers the fuel of an unplanned load only to whoever can edit the ticket', f
         ->post(route('viajes.ticket.asignar', $guia), ['vuelta_id' => $vuelta->id, 'sentido' => 'ida'])
         ->assertSessionHasNoErrors()
         ->assertInertiaFlashMissing('carga_sin_programar');
+});
+
+it('gives the OK of the workshop on its own when the unit leaves with a GR', function (): void {
+    $vuelta = programarVuelta($this->tracto, '2026-11-05');
+    $guia = registrarGuia($this->tracto, '2026-11-05', DIR_MINA, DIR_PISCO, TipoCarga::Concentrado);
+
+    app(AsignadorVueltas::class)->asignar($guia, $vuelta, paradaDe($vuelta, 1), SentidoTramo::Ida, $this->admin);
+
+    expect($vuelta->fresh()->tieneOkDeTaller())->toBeTrue()
+        ->and($vuelta->fresh()->revision->trabajos)->toContain($guia->numero_gr);
+});
+
+it('turns a not fit left before the departure into fit, also on the previous ticket of the unit', function (): void {
+    $anterior = programarVuelta($this->tracto, '2026-11-01');
+    $this->travelTo('2026-11-03 10:00');
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $anterior->id]);
+
+    $vuelta = programarVuelta($this->tracto, '2026-11-05');
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $vuelta->id]);
+    $this->travelTo('2026-11-05 18:00');
+    $guia = registrarGuia($this->tracto, '2026-11-05', DIR_MINA, DIR_PISCO, TipoCarga::Concentrado);
+
+    app(AsignadorVueltas::class)->asignar($guia, $vuelta, paradaDe($vuelta, 1), SentidoTramo::Ida, $this->admin);
+
+    expect($vuelta->fresh()->tieneOkDeTaller())->toBeTrue()
+        ->and($anterior->fresh()->tieneOkDeTaller())->toBeTrue();
+});
+
+it('keeps the not fit that the workshop left after the GR, when the unit came back broken', function (): void {
+    $vuelta = programarVuelta($this->tracto, '2026-11-05');
+    $guia = registrarGuia($this->tracto, '2026-11-05', DIR_MINA, DIR_PISCO, TipoCarga::Concentrado);
+    $this->travelTo('2026-11-09 10:00');
+    RevisionTaller::factory()->noApta()->create(['vuelta_id' => $vuelta->id]);
+
+    app(AsignadorVueltas::class)->asignar($guia, $vuelta, paradaDe($vuelta, 1), SentidoTramo::Ida, $this->admin);
+
+    expect($vuelta->fresh()->tieneOkDeTaller())->toBeFalse();
 });

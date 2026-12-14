@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EstadoVuelta;
 use App\Enums\OrigenVuelta;
+use App\Enums\ResultadoTaller;
 use App\Enums\SentidoTramo;
 use App\Enums\TipoCarga;
 use App\Enums\TipoVuelta;
@@ -126,9 +127,36 @@ class AsignadorVueltas
             ])->save();
 
             $this->alLlegarLaGuia($parada, $vuelta, $guia, $esLaPrimera);
+            $this->aptoPorSalida($guia, $vuelta, $usuario);
 
             return $parada;
         });
+    }
+
+    /**
+     * Si la unidad salió con GR es que taller la dejó salir: el ticket que
+     * la recibe sin revisión, y los «no apto» de sus tickets puestos hasta
+     * el día de esa GR, pasan a apto solos. El «no apto» puesto después de
+     * la GR (falló al llegar) se queda hasta que vuelva a salir.
+     */
+    private function aptoPorSalida(Viaje $guia, Vuelta $vuelta, User $usuario): void
+    {
+        $dia = $guia->fecha_traslado->toDateString();
+        $nota = "Apto automático: la unidad salió con la GR {$guia->numero_gr} del {$guia->fecha_traslado->format('d/m/Y')}.";
+
+        Vuelta::query()
+            ->where('tracto_id', $vuelta->tracto_id)
+            ->where('estado', '!=', EstadoVuelta::Anulada)
+            ->with('revision')
+            ->get()
+            ->filter(fn (Vuelta $ticket): bool => $ticket->revision === null
+                ? $ticket->is($vuelta)
+                : $ticket->revision->resultado === ResultadoTaller::NoApto && $ticket->revision->created_at->toDateString() <= $dia)
+            ->each(fn (Vuelta $ticket) => $ticket->revisiones()->create([
+                'resultado' => ResultadoTaller::Apto,
+                'trabajos' => $nota,
+                'user_id' => $usuario->id,
+            ]));
     }
 
     /**
