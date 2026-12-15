@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\EstadoValeCompra;
 use App\Enums\Moneda;
-use App\Enums\TipoValeCompra;
 use App\Models\DetalleIngreso;
 use App\Models\DetalleValeCompra;
 use App\Models\ValeCompra;
@@ -14,8 +13,9 @@ use Illuminate\Support\Carbon;
  * Si una compra puede entrar al almacén con un pedido de compra.
  *
  * El comprobante tiene que ser lo que se aprobó: del mismo proveedor, en la
- * misma moneda, emitido después de aprobado, con artículos del pedido y sin
- * pasarse de sus cantidades. Y por el mismo monto, con una tolerancia
+ * misma moneda, con artículos del pedido y sin pasarse de sus cantidades.
+ * Su fecha no importa: muchas veces la mercadería llega con su factura y
+ * gerencia aprueba (y paga) después. Y por el mismo monto, con una tolerancia
  * pequeña para los redondeos (`transpaty.compras.tolerancia_monto`): si el
  * comprobante dice otra cosa, el pedido se corrige y vuelve a aprobación.
  *
@@ -54,7 +54,7 @@ class UsoDeVale
      *
      * @param  list<array{articulo_id: int, cantidad: float, bonificacion: bool}>  $lineas
      */
-    public function error(ValeCompra $vale, int $proveedorId, Moneda $moneda, string $fechaEmision, float $total, array $lineas, ?int $menos = null): ?string
+    public function error(ValeCompra $vale, int $proveedorId, Moneda $moneda, float $total, array $lineas, ?int $menos = null): ?string
     {
         $numero = $vale->numero();
 
@@ -78,26 +78,8 @@ class UsoDeVale
             return "El {$numero} se aprobó en {$vale->moneda->label()}: el comprobante tiene que estar en la misma moneda.";
         }
 
-        return $this->errorDeFecha($vale, $fechaEmision)
-            ?? $this->errorDeLineas($vale, $lineas, $menos)
+        return $this->errorDeLineas($vale, $lineas, $menos)
             ?? $this->errorDeMonto($vale, $total, $menos);
-    }
-
-    private function errorDeFecha(ValeCompra $vale, string $fechaEmision): ?string
-    {
-        $emision = Carbon::parse($fechaEmision)->startOfDay();
-        $zona = RelojOperativo::ahora()->getTimezone();
-
-        // Una emergencia se compra mientras se espera la aprobación: vale
-        // desde que se pidió. Una compra normal, desde que se aprobó.
-        $desde = $vale->tipo === TipoValeCompra::Emergencia ? $vale->created_at : $vale->aprobado_at;
-        $desde = Carbon::parse($desde?->copy()->setTimezone($zona)->toDateString());
-
-        if ($emision->lt($desde)) {
-            return "El comprobante es del {$emision->format('d/m/Y')}, antes de que el {$vale->numero()} valiera ({$desde->format('d/m/Y')}): la compra se hizo sin pedido aprobado.";
-        }
-
-        return null;
     }
 
     /**

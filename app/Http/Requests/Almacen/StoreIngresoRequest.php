@@ -134,7 +134,6 @@ class StoreIngresoRequest extends FormRequest
             ValeCompra::query()->with(['detalles', 'proveedor'])->findOrFail($this->integer('vale_compra_id')),
             $this->integer('proveedor_id'),
             Moneda::from((string) $this->input('moneda')),
-            (string) $this->input('fecha_emision'),
             round((float) $this->input('total_comprobante'), 2),
             $this->lineasParaElVale(),
             $this->ingresoQueNoCuenta(),

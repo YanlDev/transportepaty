@@ -160,7 +160,7 @@ class IngresoAlmacenController extends Controller
             // compras a la vez con el mismo pedido no pueden entrar las dos.
             if (isset($datos['vale_compra_id'])) {
                 $vale = ValeCompra::query()->lockForUpdate()->with(['detalles', 'proveedor'])->findOrFail((int) $datos['vale_compra_id']);
-                $error = $this->usoDeVale->error($vale, (int) $datos['proveedor_id'], $moneda, $datos['fecha_emision'], $total, $request->lineasParaElVale());
+                $error = $this->usoDeVale->error($vale, (int) $datos['proveedor_id'], $moneda, $total, $request->lineasParaElVale());
 
                 if ($error !== null) {
                     throw ValidationException::withMessages(['vale_compra_id' => $error]);

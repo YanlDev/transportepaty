@@ -122,7 +122,7 @@ class RecepcionDeCompra
         // de venta. Si después llega una factura, el costo baja.
         $calculo = $this->costo->calcular(TipoComprobante::NotaVenta, $vale->moneda, $enDolares ? $tipoCambio : null, true, $calculables);
 
-        $error = $this->usoDeVale->error($vale, $vale->proveedor_id, $vale->moneda, $fecha, $calculo['total'], array_map(
+        $error = $this->usoDeVale->error($vale, $vale->proveedor_id, $vale->moneda, $calculo['total'], array_map(
             fn (array $linea): array => ['articulo_id' => $linea['articulo_id'], 'cantidad' => $linea['cantidad'], 'bonificacion' => false],
             $lineas,
         ));

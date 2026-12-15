@@ -489,11 +489,20 @@ it('sends a real difference with the approved amount back to approval', function
     $rechaza(compraConVale($vale, [[$otro, 4, 59]]));
     // Otro proveedor.
     $rechaza(compraConVale($vale, [[$filtro, 4, 59]], ['proveedor_id' => Proveedor::factory()->create()->id]));
-    // Un comprobante de antes de la aprobación.
-    $rechaza(compraConVale($vale, [[$filtro, 4, 59]], ['fecha_emision' => '2026-11-08']));
 
-    expect(IngresoAlmacen::query()->count())->toBe(0)
-        ->and(session('errors')->first('vale_compra_id'))->toContain('antes de que');
+    expect(IngresoAlmacen::query()->count())->toBe(0);
+});
+
+it('takes goods that arrived with their invoice before gerencia approved the order', function (): void {
+    $llanta = Articulo::factory()->create();
+    $vale = valeAprobado([[$llanta, 4, 1200]]);
+
+    // Las llantas llegaron con su factura el 5; gerencia aprobó (y paga) recién el 9.
+    actingAs(almacenDePrueba())
+        ->post(route('almacen.ingresos.store'), compraConVale($vale, [[$llanta, 4, 1200]], ['fecha' => '2026-11-05', 'fecha_emision' => '2026-11-05']))
+        ->assertSessionHasNoErrors();
+
+    expect($vale->refresh()->situacion())->toBe(SituacionValeCompra::Usado);
 });
 
 it('takes a comprobante issued long after the approval: orders do not expire', function (): void {
