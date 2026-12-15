@@ -24,7 +24,7 @@ class UpdateItemsEquipamientoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.id' => ['nullable', 'integer', 'distinct', 'exists:items_equipamiento,id'],
             'items.*.nombre' => ['required', 'string', 'max:255'],
             'items.*.minimo' => ['nullable', 'integer', 'min:0', 'max:999'],
@@ -41,6 +41,7 @@ class UpdateItemsEquipamientoRequest extends FormRequest
     {
         return [
             'items.*.nombre.required' => 'Cada ítem necesita su nombre.',
+            'items.max' => 'La dotación admite hasta :max ítems.',
         ];
     }
 

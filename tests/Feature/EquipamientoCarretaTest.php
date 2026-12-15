@@ -412,3 +412,15 @@ it('puts a code on a piece that arrived without one, and on new items marked pie
     expect(PiezaEquipamiento::query()->pluck('codigo')->all())->toBe(['GA-001'])
         ->and($gata->refresh()->prefijo)->toBe('GA');
 });
+
+it('saves a long list of items, past the 50 it used to stop at', function (): void {
+    $rol = Role::findOrCreate('jefe_taller', 'web');
+    $rol->syncPermissions([Permiso::MantenimientoVer->value, Permiso::MantenimientoConfigurar->value]);
+    $items = collect(range(1, 57))->map(fn (int $n): array => ['id' => null, 'nombre' => "Ítem {$n}", 'minimo' => 1])->all();
+
+    actingAs(User::factory()->create()->assignRole($rol))
+        ->put(route('mantenimiento.equipamiento.catalogo'), ['items' => $items])
+        ->assertSessionHasNoErrors();
+
+    expect(ItemEquipamiento::query()->vigentes()->count())->toBe(57);
+});

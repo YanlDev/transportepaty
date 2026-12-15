@@ -244,6 +244,8 @@ export function CatalogoDialog({ catalogo }: { catalogo: ItemCatalogo[] }) {
                         Agregar
                     </Button>
 
+                    <InputError message={errors.items} />
+
                     <DialogFooter>
                         <Button
                             type="button"
