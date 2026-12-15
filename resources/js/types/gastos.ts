@@ -1,3 +1,4 @@
+import type { RebajaAcordada } from '@/components/rebaja-acordada';
 import type { StatusTone } from '@/components/ui/status-badge';
 
 export type EstadoValeGasto =
@@ -56,6 +57,8 @@ export type ValeGastoDetalle = ValeGastoCabecera & {
     } | null;
     /** La hoja del vale con su QR; null si todavía no está aprobado. */
     pdf: string | null;
+    /** Lo cotizado y la rebaja que dio el proveedor; null si no hubo. */
+    rebaja: RebajaAcordada | null;
 };
 
 export type CategoriaGasto = { id: number; nombre: string };

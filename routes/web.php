@@ -475,6 +475,8 @@ Route::middleware('auth')->group(function () {
         Route::post('{vale}/aprobar', [ValeGastoController::class, 'aprobar'])->name('aprobar');
         Route::post('{vale}/rechazar', [ValeGastoController::class, 'rechazar'])->name('rechazar');
         Route::post('{vale}/anular', [ValeGastoController::class, 'anular'])->name('anular');
+        Route::post('{vale}/corregir', [ValeGastoController::class, 'corregir'])->name('corregir');
+        Route::post('{vale}/rebajar', [ValeGastoController::class, 'rebajar'])->name('rebajar');
         Route::post('{vale}/pagar', [ValeGastoController::class, 'pagar'])->name('pagar');
         Route::post('{vale}/proveedor', [ValeGastoController::class, 'ponerProveedor'])->name('proveedor');
         Route::get('{vale}/pdf', [ValeGastoController::class, 'pdf'])->name('pdf');
@@ -546,6 +548,7 @@ Route::middleware('auth')->group(function () {
         Route::post('compras/{vale}/aprobar', [ValeCompraController::class, 'aprobar'])->name('compras.aprobar');
         Route::post('compras/{vale}/rechazar', [ValeCompraController::class, 'rechazar'])->name('compras.rechazar');
         Route::post('compras/{vale}/anular', [ValeCompraController::class, 'anular'])->name('compras.anular');
+        Route::post('compras/{vale}/rebajar', [ValeCompraController::class, 'rebajar'])->name('compras.rebajar');
         Route::post('compras/{vale}/parciales', [ValeCompraController::class, 'parciales'])->name('compras.parciales');
         Route::post('compras/{vale}/servicios/{detalle}', [ValeCompraController::class, 'confirmarServicio'])->name('compras.servicios.confirmar');
         Route::post('compras/{vale}/recibir', [ValeCompraController::class, 'recibir'])->name('compras.recibir');

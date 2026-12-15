@@ -1,18 +1,32 @@
 import { Head, Link, setLayoutProps, useForm } from '@inertiajs/react';
-import { Check, Download, HandCoins, Paperclip, Wallet } from 'lucide-react';
+import {
+    Check,
+    Download,
+    HandCoins,
+    Paperclip,
+    Pencil,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { show as fichaDeProveedor } from '@/actions/App/Http/Controllers/Almacen/ProveedorController';
 import gastos, {
     anular,
     aprobar,
+    rebajar,
     rechazar,
 } from '@/actions/App/Http/Controllers/ValeGastoController';
 import { AnularDialog } from '@/components/almacen/anular-dialog';
 import { Dato } from '@/components/almacen/dato';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import { PagarValeDialog } from '@/components/gastos/pagar-vale-dialog';
+import type { CorreccionDeVale } from '@/components/gastos/pedir-vale-dialog';
+import { PedirValeDialog } from '@/components/gastos/pedir-vale-dialog';
 import { PonerProveedorDialog } from '@/components/gastos/poner-proveedor-dialog';
 import InputError from '@/components/input-error';
+import {
+    NotaDeRebaja,
+    RebajaAcordadaDialog,
+} from '@/components/rebaja-acordada';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -33,7 +47,11 @@ type Props = {
         anular: boolean;
         ponerProveedor: boolean;
         verProveedor: boolean;
+        corregir: boolean;
+        rebajar: boolean;
     };
+    /** Lo que necesita el formulario de corrección; null si no se corrige. */
+    correccion: CorreccionDeVale | null;
     medios: EnumOption[];
     hoy: string;
     maximoKb: number;
@@ -46,11 +64,13 @@ type Props = {
 export default function GastoShow({
     vale,
     puede,
+    correccion,
     medios,
     hoy,
     maximoKb,
 }: Props) {
     const [pagando, setPagando] = useState(false);
+    const [corrigiendo, setCorrigiendo] = useState(false);
     const [poniendoRuc, setPoniendoRuc] = useState(false);
     setLayoutProps({
         breadcrumbs: [
@@ -86,6 +106,22 @@ export default function GastoShow({
                                     Hoja del vale
                                 </a>
                             </Button>
+                        )}
+                        {correccion && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setCorrigiendo(true)}
+                            >
+                                <Pencil className="size-4" />
+                                Corregir
+                            </Button>
+                        )}
+                        {puede.rebajar && (
+                            <RebajaAcordadaDialog
+                                url={rebajar(vale.id).url}
+                                numero={vale.numero}
+                                actual={vale.monto}
+                            />
                         )}
                         {puede.anular && (
                             <AnularDialog
@@ -213,6 +249,7 @@ export default function GastoShow({
                         <span className="text-base font-semibold tabular-nums">
                             {formatearSoles(vale.monto)}
                         </span>
+                        {vale.rebaja && <NotaDeRebaja rebaja={vale.rebaja} />}
                     </Dato>
                     <Dato titulo="Se le paga a">
                         {vale.beneficiario}
@@ -309,6 +346,20 @@ export default function GastoShow({
                     open={poniendoRuc}
                     onOpenChange={setPoniendoRuc}
                     vale={vale}
+                />
+            )}
+
+            {correccion && corrigiendo && (
+                <PedirValeDialog
+                    open
+                    onOpenChange={setCorrigiendo}
+                    areas={correccion.areas}
+                    areaDelUsuario={correccion.valores.area}
+                    categorias={correccion.categorias}
+                    vehiculos={correccion.vehiculos}
+                    conductores={correccion.conductores}
+                    maximoKb={maximoKb}
+                    correccion={{ ...correccion, valeId: vale.id }}
                 />
             )}
 

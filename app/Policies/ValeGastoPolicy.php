@@ -83,6 +83,37 @@ class ValeGastoPolicy
     }
 
     /**
+     * Corregir el vale entero (qué, cuánto, a quién, para qué): quien lo
+     * pidió o gerencia, mientras no se pague. Si ya estaba aprobado y lo
+     * corrige quien no aprueba, vuelve a aprobación (lo resuelve el
+     * controlador).
+     */
+    public function corregir(User $user, ValeGasto $vale): bool
+    {
+        if ($vale->estaAnulado() || $vale->estaPagado()
+            || ! in_array($vale->estado, [EstadoValeCompra::Solicitado, EstadoValeCompra::Aprobado], true)) {
+            return false;
+        }
+
+        return $user->checkPermissionTo(Permiso::GastosAprobar)
+            || ($vale->solicitado_por === $user->id && $user->checkPermissionTo(Permiso::GastosSolicitar));
+    }
+
+    /**
+     * La rebaja que da el proveedor después de aprobado (cotizó 500, cobra
+     * 490): solo baja el monto, así que no vuelve a aprobación. La anota
+     * quien lo pidió o gerencia, mientras no se pague.
+     */
+    public function rebajar(User $user, ValeGasto $vale): bool
+    {
+        return ! $vale->estaAnulado()
+            && $vale->estado === EstadoValeCompra::Aprobado
+            && ! $vale->estaPagado()
+            && ($user->checkPermissionTo(Permiso::GastosAprobar)
+                || ($vale->solicitado_por === $user->id && $user->checkPermissionTo(Permiso::GastosSolicitar)));
+    }
+
+    /**
      * Quien ve los vales de todas las áreas, no solo los propios.
      */
     public function veTodos(User $user): bool

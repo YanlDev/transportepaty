@@ -17,6 +17,7 @@ import compras, {
     confirmarServicio,
     parciales,
     pdf,
+    rebajar,
     rechazar,
 } from '@/actions/App/Http/Controllers/Almacen/ValeCompraController';
 import { edit as editarOrden } from '@/actions/App/Http/Controllers/OrdenTrabajoController';
@@ -29,6 +30,10 @@ import { RecibirMercaderia } from '@/components/almacen/recibir-mercaderia';
 import { CampoArchivo } from '@/components/campo-archivo';
 import { EncabezadoPantalla } from '@/components/encabezado-pantalla';
 import InputError from '@/components/input-error';
+import {
+    NotaDeRebaja,
+    RebajaAcordadaDialog,
+} from '@/components/rebaja-acordada';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -64,6 +69,7 @@ type Props = {
     puede: {
         aprobar: boolean;
         corregir: boolean;
+        rebajar: boolean;
         anular: boolean;
         parciales: boolean;
         confirmar_servicio: boolean;
@@ -142,6 +148,14 @@ export default function CompraShow({
                                     Corregir
                                 </Link>
                             </Button>
+                        )}
+                        {puede.rebajar && (
+                            <RebajaAcordadaDialog
+                                url={rebajar(vale.id).url}
+                                numero={vale.numero}
+                                actual={vale.total}
+                                simbolo={vale.simbolo}
+                            />
                         )}
                         {puede.anular && (
                             <AnularDialog
@@ -277,6 +291,12 @@ export default function CompraShow({
                         <span className="block text-xs text-muted-foreground">
                             {vale.forma_pago}
                         </span>
+                        {vale.rebaja && (
+                            <NotaDeRebaja
+                                rebaja={vale.rebaja}
+                                simbolo={vale.simbolo}
+                            />
+                        )}
                     </Dato>
                     <Dato titulo="Para">
                         {vale.placa ? formatearPlaca(vale.placa) : 'Almacén'}

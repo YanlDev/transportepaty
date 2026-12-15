@@ -78,7 +78,9 @@ class FirmaDeVales
             'tipo' => $vale->tipo->value,
             'proveedor' => $vale->proveedor_id,
             'moneda' => $vale->moneda->value,
-            'total' => number_format((float) $vale->total, 2, '.', ''),
+            // Lo aprobado, no lo que quedó tras una rebaja acordada: la
+            // rebaja solo baja lo que se paga y no invalida la firma.
+            'total' => number_format($vale->totalCotizado(), 2, '.', ''),
             'orden' => $vale->orden_trabajo_id,
             'unidad' => $vale->vehiculo_id,
             'pidio' => $vale->solicitado_por,

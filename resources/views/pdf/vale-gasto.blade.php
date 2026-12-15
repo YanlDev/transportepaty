@@ -48,6 +48,9 @@
                 <p class="gris">{{ $vale->area->label() }} · {{ $vale->categoria->nombre }}</p>
                 <p style="margin-top: 10px;" class="rotulo">Monto</p>
                 <p class="monto">S/ {{ number_format((float) $vale->monto, 2) }}</p>
+                @if ($vale->monto_cotizado !== null)
+                    <p class="gris">Cotizado S/ {{ number_format((float) $vale->monto_cotizado, 2) }} · rebaja acordada: {{ $vale->motivo_rebaja }}</p>
+                @endif
                 <p style="margin-top: 6px;"><strong>{{ $estado }}</strong></p>
             </td>
             <td style="width: 150px; vertical-align: top;">

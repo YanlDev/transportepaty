@@ -1,3 +1,4 @@
+import type { RebajaAcordada } from '@/components/rebaja-acordada';
 import type { StatusTone } from '@/components/ui/status-badge';
 
 /** Cómo está un pedido de compra hoy. */
@@ -106,6 +107,8 @@ export type ValeDetalle = ValeCabecera & {
     motivo_anulacion: string | null;
     recibido: number;
     saldo: number;
+    /** Lo cotizado y la rebaja que dio el proveedor; null si no hubo. */
+    rebaja: RebajaAcordada | null;
     /** Null para quien no puede ver las compras en partes. */
     permite_parciales: boolean | null;
     orden: { id: number; numero: string; trabajo: string } | null;

@@ -1,6 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { store } from '@/actions/App/Http/Controllers/ValeGastoController';
+import {
+    corregir,
+    store,
+} from '@/actions/App/Http/Controllers/ValeGastoController';
 import { CampoArchivo } from '@/components/campo-archivo';
 import { CampoRuc } from '@/components/gastos/campo-ruc';
 import { SelectorMultiple } from '@/components/selector-multiple';
@@ -42,9 +45,26 @@ type FormData = {
     sustento: File[];
 };
 
+type Vehiculo = { id: number; placa: string; tipo: string };
+type ConductorOpcion = { id: number; nombre: string };
+
+/** Lo que manda el servidor para corregir un vale que ya existe. */
+export type CorreccionDeVale = {
+    valores: Omit<FormData, 'sustento'>;
+    /** Cuántos archivos de sustento ya tiene (hasta 3 en total). */
+    sustentoActual: number;
+    /** Si al guardar vuelve a gerencia para aprobarlo. */
+    vuelveAAprobacion: boolean;
+    areas: EnumOption[];
+    categorias: CategoriaGasto[];
+    vehiculos: Vehiculo[];
+    conductores: ConductorOpcion[];
+};
+
 /**
  * Pedir un vale de gasto: qué se paga, cuánto, a quién y para qué. El área
- * ya viene puesta con la de quien pide.
+ * ya viene puesta con la de quien pide. Con `correccion`, corrige uno que
+ * ya existe con sus datos puestos.
  */
 export function PedirValeDialog({
     open,
@@ -55,29 +75,35 @@ export function PedirValeDialog({
     vehiculos,
     conductores,
     maximoKb,
+    correccion,
 }: {
     open: boolean;
     onOpenChange: (abierto: boolean) => void;
     areas: EnumOption[];
     areaDelUsuario: string;
     categorias: CategoriaGasto[];
-    vehiculos: { id: number; placa: string; tipo: string }[];
-    conductores: { id: number; nombre: string }[];
+    vehiculos: Vehiculo[];
+    conductores: ConductorOpcion[];
     maximoKb: number;
+    correccion?: CorreccionDeVale & { valeId: number };
 }) {
     const { data, setData, post, processing, progress, errors } =
-        useForm<FormData>({
-            area: areaDelUsuario,
-            categoria_gasto_id: '',
-            concepto: '',
-            motivo: '',
-            monto: '',
-            beneficiario: '',
-            ruc: '',
-            vehiculos: [],
-            conductores: [],
-            sustento: [],
-        });
+        useForm<FormData>(
+            correccion
+                ? { ...correccion.valores, sustento: [] }
+                : {
+                      area: areaDelUsuario,
+                      categoria_gasto_id: '',
+                      concepto: '',
+                      motivo: '',
+                      monto: '',
+                      beneficiario: '',
+                      ruc: '',
+                      vehiculos: [],
+                      conductores: [],
+                      sustento: [],
+                  },
+        );
     const [preparando, setPreparando] = useState(false);
     // El nombre que puso el RUC: si la persona escribió otro, no se pisa.
     const [nombreDelRuc, setNombreDelRuc] = useState('');
@@ -110,6 +136,16 @@ export function PedirValeDialog({
 
     const enviar = (evento: React.FormEvent) => {
         evento.preventDefault();
+
+        if (correccion) {
+            post(corregir(correccion.valeId).url, {
+                preserveScroll: true,
+                onSuccess: () => onOpenChange(false),
+            });
+
+            return;
+        }
+
         post(store().url, { preserveScroll: true });
     };
 
@@ -117,10 +153,15 @@ export function PedirValeDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
-                    <DialogTitle>Pedir vale de gasto</DialogTitle>
+                    <DialogTitle>
+                        {correccion ? 'Corregir vale' : 'Pedir vale de gasto'}
+                    </DialogTitle>
                     <DialogDescription>
-                        El vale se pide antes de gastar: gerencia lo revisa y te
-                        avisa cuando lo aprueba.
+                        {correccion
+                            ? correccion.vuelveAAprobacion
+                                ? 'Ya estaba aprobado: al guardar vuelve a gerencia para aprobarlo de nuevo. Si solo cobran menos, usa «Rebaja acordada».'
+                                : 'Corrige lo que haga falta. Si cambias el monto, el nuevo es el que vale.'
+                            : 'El vale se pide antes de gastar: gerencia lo revisa y te avisa cuando lo aprueba.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -335,7 +376,9 @@ export function PedirValeDialog({
 
                     <div className="grid gap-1.5">
                         <span className="text-sm font-medium">
-                            Sustento (opcional)
+                            {correccion
+                                ? `Agregar sustento (ya tiene ${correccion.sustentoActual} de 3)`
+                                : 'Sustento (opcional)'}
                         </span>
                         <CampoArchivo
                             archivos={data.sustento}
@@ -365,7 +408,7 @@ export function PedirValeDialog({
                             disabled={processing || preparando}
                         >
                             {processing && <Spinner />}
-                            Pedir vale
+                            {correccion ? 'Guardar corrección' : 'Pedir vale'}
                         </Button>
                     </DialogFooter>
                 </form>

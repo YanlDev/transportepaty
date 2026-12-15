@@ -9,6 +9,7 @@ use App\Enums\Permiso;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\PagarValeGastoRequest;
 use App\Http\Requests\PonerProveedorAlValeRequest;
+use App\Http\Requests\RebajaAcordadaRequest;
 use App\Http\Requests\ValeGastoRequest;
 use App\Models\CategoriaGasto;
 use App\Models\Conductor;
@@ -27,6 +28,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -163,9 +165,10 @@ class ValeGastoController extends Controller
     {
         $this->authorize('view', $vale);
 
-        $vale->load(['categoria:id,nombre', 'proveedor:id,ruc,razon_social,nombre_comercial', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'pagadoPor:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'media']);
+        $vale->load(['categoria:id,nombre', 'proveedor:id,ruc,razon_social,nombre_comercial', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'pagadoPor:id,name', 'rebajadoPor:id,name', 'vehiculos:id,placa,tipo', 'conductores:id,nombres,apellidos', 'media']);
 
         $usuario = $request->user();
+        $puedeCorregir = $usuario?->can('corregir', $vale) ?? false;
 
         return Inertia::render('gastos/show', [
             'vale' => [
@@ -193,6 +196,13 @@ class ValeGastoController extends Controller
                     'por' => $vale->pagadoPor?->name,
                     'at' => $vale->pagado_at?->toIso8601String(),
                 ] : null,
+                // Lo que se cotizó y la rebaja que dio el proveedor; null si no hubo.
+                'rebaja' => $vale->monto_cotizado === null ? null : [
+                    'cotizado' => (float) $vale->monto_cotizado,
+                    'motivo' => $vale->motivo_rebaja,
+                    'por' => $vale->rebajadoPor?->name,
+                    'at' => $vale->rebajado_at?->toIso8601String(),
+                ],
                 // La hoja con el QR: desde que está aprobado.
                 'pdf' => $vale->estado === EstadoValeCompra::Aprobado && ! $vale->estaAnulado() ? route('gastos.pdf', $vale) : null,
             ],
@@ -203,7 +213,31 @@ class ValeGastoController extends Controller
                 // La ficha del proveedor es del almacén: el enlace, solo a quien entra.
                 'verProveedor' => $vale->proveedor !== null && ($usuario?->can('view', $vale->proveedor) ?? false),
                 'anular' => $usuario?->can('anular', $vale) ?? false,
+                'corregir' => $puedeCorregir,
+                'rebajar' => $usuario?->can('rebajar', $vale) ?? false,
             ],
+            // Lo que necesita el formulario de corrección, solo a quien corrige.
+            'correccion' => $puedeCorregir ? [
+                'valores' => [
+                    'area' => $vale->area->value,
+                    'categoria_gasto_id' => (string) $vale->categoria_gasto_id,
+                    'concepto' => $vale->concepto,
+                    'motivo' => $vale->motivo,
+                    'monto' => number_format((float) $vale->monto, 2, '.', ''),
+                    'beneficiario' => $vale->beneficiario,
+                    'ruc' => $vale->proveedor?->ruc ?? '',
+                    'vehiculos' => $vale->vehiculos->pluck('id')->all(),
+                    'conductores' => $vale->conductores->pluck('id')->all(),
+                ],
+                'sustentoActual' => $vale->getMedia('sustento')->count(),
+                'vuelveAAprobacion' => $vale->estado === EstadoValeCompra::Aprobado && ! $usuario->checkPermissionTo(Permiso::GastosAprobar),
+                'areas' => AreaGasto::options(),
+                'categorias' => CategoriaGasto::query()->activas()->get(['id', 'nombre']),
+                'vehiculos' => Vehiculo::query()->orderBy('placa')->get(['id', 'placa', 'tipo'])
+                    ->map(fn (Vehiculo $vehiculo): array => ['id' => $vehiculo->id, 'placa' => $vehiculo->placa, 'tipo' => $vehiculo->tipo->value])->all(),
+                'conductores' => Conductor::query()->orderBy('apellidos')->orderBy('nombres')->get(['id', 'nombres', 'apellidos'])
+                    ->map(fn (Conductor $conductor): array => ['id' => $conductor->id, 'nombre' => $conductor->nombre_completo])->all(),
+            ] : null,
             'medios' => MedioPago::options(),
             'hoy' => RelojOperativo::hoy(),
             'maximoKb' => (int) config('uploads.imagenes.max_kb'),
@@ -242,6 +276,83 @@ class ValeGastoController extends Controller
         $this->alertas->resuelto($vale, $request->user());
 
         return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} rechazado."]);
+    }
+
+    /**
+     * Corrige el vale entero. Si ya estaba aprobado y lo corrige quien no
+     * aprueba, vuelve a aprobación: lo aprobado era otra cosa. Cambiar el
+     * monto borra la rebaja que tuviera: el monto nuevo es el que vale.
+     */
+    public function corregir(ValeGastoRequest $request, ValeGasto $vale): RedirectResponse
+    {
+        $this->authorize('corregir', $vale);
+
+        /** @var User $usuario */
+        $usuario = $request->user();
+        $datos = $request->validated();
+        $nuevos = count($request->file('sustento', []));
+
+        if ($nuevos > 0 && $vale->getMedia('sustento')->count() + $nuevos > 3) {
+            throw ValidationException::withMessages(['sustento' => 'Hasta 3 archivos de sustento por vale: este ya tiene '.$vale->getMedia('sustento')->count().'.']);
+        }
+
+        $proveedor = isset($datos['ruc']) ? $this->padron->conRuc($datos['ruc']) : null;
+        $vuelveAAprobacion = $vale->estado === EstadoValeCompra::Aprobado && ! $usuario->checkPermissionTo(Permiso::GastosAprobar);
+        $cambiaElMonto = abs((float) $vale->monto - (float) $datos['monto']) >= 0.005;
+
+        DB::transaction(function () use ($request, $vale, $datos, $proveedor, $vuelveAAprobacion, $cambiaElMonto): void {
+            $vale->update([
+                'area' => $datos['area'] ?? $vale->area->value,
+                'categoria_gasto_id' => $datos['categoria_gasto_id'],
+                'concepto' => $datos['concepto'],
+                'motivo' => $datos['motivo'],
+                'monto' => $datos['monto'],
+                'beneficiario' => $datos['beneficiario'],
+                'proveedor_id' => $proveedor?->id,
+                ...($cambiaElMonto ? ['monto_cotizado' => null, 'motivo_rebaja' => null, 'rebajado_por' => null, 'rebajado_at' => null] : []),
+                ...($vuelveAAprobacion ? ['estado' => EstadoValeCompra::Solicitado, 'aprobado_por' => null, 'aprobado_at' => null] : []),
+            ]);
+
+            $vale->vehiculos()->sync($datos['vehiculos'] ?? []);
+            $vale->conductores()->sync($datos['conductores'] ?? []);
+
+            foreach ($request->file('sustento', []) as $indice => $archivo) {
+                $this->subidas->guardar($vale, $archivo, 'sustento', "sustento.{$indice}");
+            }
+        });
+
+        if ($vuelveAAprobacion) {
+            $this->alertas->porAprobar($vale, $usuario);
+
+            return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} corregido: vuelve a gerencia para aprobarlo."]);
+        }
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} corregido."]);
+    }
+
+    /**
+     * La rebaja que dio el proveedor después de aprobado: el monto baja, se
+     * guarda lo cotizado y por qué, y el vale sigue aprobado.
+     */
+    public function rebajar(RebajaAcordadaRequest $request, ValeGasto $vale): RedirectResponse
+    {
+        $this->authorize('rebajar', $vale);
+
+        $monto = round((float) $request->validated('monto'), 2);
+
+        if ($monto >= (float) $vale->monto) {
+            throw ValidationException::withMessages(['monto' => 'La rebaja tiene que bajar el monto: hoy es S/ '.number_format((float) $vale->monto, 2).'.']);
+        }
+
+        $vale->update([
+            'monto_cotizado' => $vale->monto_cotizado ?? $vale->monto,
+            'monto' => $monto,
+            'motivo_rebaja' => $request->validated('motivo'),
+            'rebajado_por' => $request->user()?->id,
+            'rebajado_at' => now(),
+        ]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()}: rebaja acordada, ahora es S/ ".number_format($monto, 2).'.']);
     }
 
     /**

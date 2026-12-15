@@ -63,6 +63,11 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property-read Proveedor $proveedor
  * @property-read User|null $solicitante
  * @property-read User|null $aprobador
+ * @property-read User|null $rebajadoPor
+ * @property string|null $total_cotizado Lo que sumaban las líneas antes de la rebaja acordada; null si no hubo.
+ * @property string|null $motivo_rebaja
+ * @property int|null $rebajado_por
+ * @property Carbon|null $rebajado_at
  * @property-read OrdenTrabajo|null $ordenTrabajo
  * @property-read Vehiculo|null $vehiculo
  */
@@ -76,6 +81,10 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'forma_pago',
     'dias_credito',
     'total',
+    'total_cotizado',
+    'motivo_rebaja',
+    'rebajado_por',
+    'rebajado_at',
     'motivo',
     'sustento_precio',
     'orden_trabajo_id',
@@ -243,6 +252,14 @@ class ValeCompra extends Model implements HasMedia
     /**
      * @return BelongsTo<User, $this>
      */
+    public function rebajadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rebajado_por');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function aprobador(): BelongsTo
     {
         return $this->belongsTo(User::class, 'aprobado_por');
@@ -299,9 +316,19 @@ class ValeCompra extends Model implements HasMedia
         );
     }
 
+    /**
+     * Lo que suman sus líneas, a los precios cotizados: el total aprobado
+     * antes de cualquier rebaja. Contra esto se mide lo recibido, que entra
+     * a los precios de las líneas.
+     */
+    public function totalCotizado(): float
+    {
+        return (float) ($this->total_cotizado ?? $this->total);
+    }
+
     public function saldo(): float
     {
-        return round(max((float) $this->total - $this->recibido(), 0), 2);
+        return round(max($this->totalCotizado() - $this->recibido(), 0), 2);
     }
 
     public function situacion(): SituacionValeCompra
@@ -320,7 +347,7 @@ class ValeCompra extends Model implements HasMedia
 
         $recibido = $this->recibido();
 
-        if ($recibido > 0 && (! $this->permite_parciales || (float) $this->total - $recibido < self::CENTIMO)) {
+        if ($recibido > 0 && (! $this->permite_parciales || $this->totalCotizado() - $recibido < self::CENTIMO)) {
             return SituacionValeCompra::Usado;
         }
 
@@ -357,6 +384,8 @@ class ValeCompra extends Model implements HasMedia
             'forma_pago' => FormaPago::class,
             'dias_credito' => 'integer',
             'total' => 'decimal:2',
+            'total_cotizado' => 'decimal:2',
+            'rebajado_at' => 'datetime',
             'permite_parciales' => 'boolean',
             'directo_a_unidad' => 'boolean',
             'aprobado_at' => 'datetime',

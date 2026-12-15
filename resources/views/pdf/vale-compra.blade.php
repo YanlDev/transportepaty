@@ -141,6 +141,16 @@
                     <td class="der">{{ $monto($detalle->total) }}</td>
                 </tr>
             @endforeach
+            @if ($vale->total_cotizado !== null)
+                <tr>
+                    <td colspan="5" class="der">Total cotizado</td>
+                    <td class="der">{{ $monto($vale->total_cotizado) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="5" class="der">Rebaja acordada: {{ $vale->motivo_rebaja }}</td>
+                    <td class="der">− {{ $monto((float) $vale->total_cotizado - (float) $vale->total) }}</td>
+                </tr>
+            @endif
             <tr>
                 <td colspan="5" class="der" style="font-weight: bold;">TOTAL (incluye impuestos)</td>
                 <td class="der" style="font-weight: bold; font-size: 12px;">{{ $monto($vale->total) }}</td>

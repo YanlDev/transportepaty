@@ -52,6 +52,11 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property-read Collection<int, Conductor> $conductores Los conductores del gasto.
  * @property-read User|null $solicitante
  * @property-read User|null $aprobador
+ * @property-read User|null $rebajadoPor
+ * @property string|null $monto_cotizado Lo cotizado antes de la rebaja acordada; null si no hubo.
+ * @property string|null $motivo_rebaja
+ * @property int|null $rebajado_por
+ * @property Carbon|null $rebajado_at
  * @property-read User|null $rechazadoPor
  */
 #[Fillable([
@@ -59,6 +64,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'solicitado_por', 'aprobado_por', 'aprobado_at', 'rechazado_por', 'rechazado_at', 'motivo_rechazo',
     'anulado_at', 'anulado_por', 'motivo_anulacion',
     'fecha_pago', 'medio_pago', 'numero_operacion', 'pagado_at', 'pagado_por',
+    'monto_cotizado', 'motivo_rebaja', 'rebajado_por', 'rebajado_at',
 ])]
 class ValeGasto extends Model implements HasMedia
 {
@@ -183,6 +189,16 @@ class ValeGasto extends Model implements HasMedia
     }
 
     /**
+     * Quien anotó la rebaja acordada con el proveedor.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function rebajadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rebajado_por');
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function aprobador(): BelongsTo
@@ -229,6 +245,8 @@ class ValeGasto extends Model implements HasMedia
             'estado' => EstadoValeCompra::class,
             'area' => AreaGasto::class,
             'monto' => 'decimal:2',
+            'monto_cotizado' => 'decimal:2',
+            'rebajado_at' => 'datetime',
             'aprobado_at' => 'datetime',
             'rechazado_at' => 'datetime',
             'anulado_at' => 'datetime',

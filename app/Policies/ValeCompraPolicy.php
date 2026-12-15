@@ -82,6 +82,21 @@ class ValeCompraPolicy
     }
 
     /**
+     * La rebaja que da el proveedor después de aprobado: baja lo que se le
+     * paga, no lo que se aprobó, así que no vuelve a aprobación. La anota
+     * quien pide, aprueba o paga compras, mientras quede algo por pagar.
+     */
+    public function rebajar(User $user, ValeCompra $vale): bool
+    {
+        return ! $vale->estaAnulado()
+            && $vale->estado === EstadoValeCompra::Aprobado
+            && $vale->porPagar() > 0
+            && ($user->checkPermissionTo(Permiso::ComprasPagar)
+                || $user->checkPermissionTo(Permiso::ComprasAprobar)
+                || $user->checkPermissionTo(Permiso::ComprasSolicitar));
+    }
+
+    /**
      * Con compras ya ingresadas no se anula: primero se anulan los ingresos.
      * Con pagos anotados tampoco: primero se anulan los pagos.
      */

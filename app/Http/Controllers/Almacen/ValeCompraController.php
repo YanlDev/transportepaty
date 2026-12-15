@@ -14,6 +14,7 @@ use App\Http\Controllers\Almacen\Concerns\CatalogosAlmacen;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Almacen\AnularDocumentoRequest;
 use App\Http\Requests\Almacen\ValeCompraRequest;
+use App\Http\Requests\RebajaAcordadaRequest;
 use App\Models\Articulo;
 use App\Models\CategoriaArticulo;
 use App\Models\CuentaBancaria;
@@ -159,7 +160,7 @@ class ValeCompraController extends Controller
         $this->authorize('view', $vale);
 
         $vale->load([
-            'proveedor', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name',
+            'proveedor', 'solicitante:id,name', 'aprobador:id,name', 'rechazadoPor:id,name', 'anuladoPor:id,name', 'rebajadoPor:id,name',
             'ordenTrabajo', 'vehiculo:id,placa', 'detalles.articulo', 'media',
         ]);
 
@@ -183,6 +184,13 @@ class ValeCompraController extends Controller
                 'motivo_anulacion' => $vale->motivo_anulacion,
                 'recibido' => $vale->recibido(),
                 'saldo' => $vale->saldo(),
+                // Lo cotizado y la rebaja que dio el proveedor; null si no hubo.
+                'rebaja' => $vale->total_cotizado === null ? null : [
+                    'cotizado' => (float) $vale->total_cotizado,
+                    'motivo' => $vale->motivo_rebaja,
+                    'por' => $vale->rebajadoPor?->name,
+                    'at' => $vale->rebajado_at?->toIso8601String(),
+                ],
                 // Las entregas parciales solo existen para quien puede activarlas.
                 'permite_parciales' => $veParciales ? $vale->permite_parciales : null,
                 'orden' => $vale->ordenTrabajo === null ? null : [
@@ -250,6 +258,7 @@ class ValeCompraController extends Controller
                 'aprobar' => $usuario?->can('aprobar', $vale) ?? false,
                 'pagar' => $usuario?->can('pagar', $vale) ?? false,
                 'corregir' => $usuario?->can('update', $vale) ?? false,
+                'rebajar' => $usuario?->can('rebajar', $vale) ?? false,
                 'anular' => $usuario?->can('anular', $vale) ?? false,
                 'parciales' => $usuario?->can('parciales', $vale) ?? false,
                 'confirmar_servicio' => ($usuario?->can('confirmarServicio', $vale) ?? false) && $situacion->sirveParaComprar(),
@@ -323,6 +332,10 @@ class ValeCompraController extends Controller
                 'vence_el' => null,
                 'huella' => null,
                 'firma' => null,
+                'total_cotizado' => null,
+                'motivo_rebaja' => null,
+                'rebajado_por' => null,
+                'rebajado_at' => null,
                 'rechazado_por' => null,
                 'rechazado_at' => null,
                 'motivo_rechazo' => null,
@@ -455,6 +468,36 @@ class ValeCompraController extends Controller
         ]);
 
         return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} anulado: ya no sirve para comprar."]);
+    }
+
+    /**
+     * La rebaja que dio el proveedor después de aprobado: baja lo que se le
+     * paga. Las líneas y la firma quedan con lo aprobado.
+     */
+    public function rebajar(RebajaAcordadaRequest $request, ValeCompra $vale): RedirectResponse
+    {
+        $this->authorize('rebajar', $vale);
+
+        $total = round((float) $request->validated('monto'), 2);
+        $simbolo = $vale->moneda->simbolo();
+
+        if ($total >= (float) $vale->total) {
+            throw ValidationException::withMessages(['monto' => "La rebaja tiene que bajar el total: hoy es {$simbolo} ".number_format((float) $vale->total, 2).'.']);
+        }
+
+        if ($total < $vale->pagado()) {
+            throw ValidationException::withMessages(['monto' => "Ya se le pagó {$simbolo} ".number_format($vale->pagado(), 2).': el total no puede quedar por debajo.']);
+        }
+
+        $vale->update([
+            'total_cotizado' => $vale->total_cotizado ?? $vale->total,
+            'total' => $total,
+            'motivo_rebaja' => $request->validated('motivo'),
+            'rebajado_por' => $request->user()?->id,
+            'rebajado_at' => now(),
+        ]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()}: rebaja acordada, ahora es {$simbolo} ".number_format($total, 2).'.']);
     }
 
     /**
