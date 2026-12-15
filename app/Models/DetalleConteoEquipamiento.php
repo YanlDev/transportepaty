@@ -32,7 +32,7 @@ class DetalleConteoEquipamiento extends Model implements HasMedia
     use InteractsWithMedia, RegistraHistorial;
 
     /** Cuántas fotos admite un ítem en un levantamiento. */
-    public const MAXIMO_FOTOS = 3;
+    public const MAXIMO_FOTOS = 6;
 
     protected $table = 'detalles_conteo_equipamiento';
 

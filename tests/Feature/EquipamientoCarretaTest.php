@@ -3,6 +3,7 @@
 use App\Enums\EstadoEquipamiento;
 use App\Enums\Permiso;
 use App\Models\ConteoEquipamiento;
+use App\Models\DetalleConteoEquipamiento;
 use App\Models\ItemEquipamiento;
 use App\Models\MovimientoEquipamiento;
 use App\Models\PiezaEquipamiento;
@@ -218,7 +219,7 @@ it('shows the survey screen with the kit of the unit to whoever can count', func
             ->component('mantenimiento/equipamiento/levantamiento')
             ->has('carreta.items', 11)
             ->where('carreta.items.0.minimo', 1)
-            ->where('maximoFotos', 3)
+            ->where('maximoFotos', 6)
         );
 
     $rol = Role::findOrCreate('mirador', 'web');
@@ -290,7 +291,7 @@ it('rejects more photos than an item admits and files that are not photos', func
     actingAs(contador())
         ->post(route('mantenimiento.equipamiento.store', $tracto), [
             'fecha' => '2026-11-20',
-            'items' => [['id' => $extintor->id, 'buenas' => 1, 'danadas' => 0, 'fotos' => [$foto(), $foto(), $foto(), $foto()]]],
+            'items' => [['id' => $extintor->id, 'buenas' => 1, 'danadas' => 0, 'fotos' => array_map(fn (): UploadedFile => $foto(), range(0, DetalleConteoEquipamiento::MAXIMO_FOTOS))]],
         ])
         ->assertSessionHasErrors('items.0.fotos');
 
