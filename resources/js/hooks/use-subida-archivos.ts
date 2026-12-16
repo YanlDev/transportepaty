@@ -26,10 +26,13 @@ export function useSubidaArchivos({
     acepta,
     perfil = 'foto',
     maximoKb = MAXIMO_KB,
+    marcaDeAgua,
 }: {
     archivos: File[];
     acepta: TipoAceptado;
     perfil?: PerfilDeImagen;
+    /** Con esto, cada foto lleva grabada la fecha y hora y este texto. */
+    marcaDeAgua?: string;
     maximoKb?: number;
 }) {
     const [preparando, setPreparando] = useState(false);
@@ -74,7 +77,9 @@ export function useSubidaArchivos({
 
         setPreparando(true);
         const comprimidos = await Promise.all(
-            validos.map((archivo) => comprimirImagen(archivo, perfil)),
+            validos.map((archivo) =>
+                comprimirImagen(archivo, perfil, marcaDeAgua),
+            ),
         );
         setPreparando(false);
 

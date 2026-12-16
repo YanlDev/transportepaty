@@ -40,11 +40,28 @@ export function pesoOriginal(archivo: File): number {
 export async function comprimirImagen(
     archivo: File,
     perfil: PerfilDeImagen = 'foto',
+    marcaDeAgua?: string,
 ): Promise<File> {
     if (!archivo.type.startsWith('image/')) {
         return archivo;
     }
 
+    const listo = await achicar(archivo, perfil);
+
+    if (marcaDeAgua === undefined) {
+        return listo;
+    }
+
+    const marcado = await estamparMarca(listo, marcaDeAgua, perfil);
+
+    if (marcado !== listo) {
+        pesosOriginales.set(marcado, pesoOriginal(listo));
+    }
+
+    return marcado;
+}
+
+async function achicar(archivo: File, perfil: PerfilDeImagen): Promise<File> {
     const { ladoMaximo, calidad } = PERFILES_DE_IMAGEN[perfil];
 
     try {
@@ -66,6 +83,95 @@ export async function comprimirImagen(
         pesosOriginales.set(listo, archivo.size);
 
         return listo;
+    } catch {
+        return archivo;
+    }
+}
+
+/** «16/12/2026 15:06», la hora del celular en el momento de la foto. */
+export function fechaHoraDeAhora(): string {
+    return new Intl.DateTimeFormat('es-PE', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    })
+        .format(new Date())
+        .replace(',', '');
+}
+
+/**
+ * Escribe en la foto, sobre una franja oscura abajo, la fecha y hora del
+ * celular y el texto que se le pase (la placa, el ítem). Queda grabado en la
+ * imagen: sale igual en la ficha y en el acta, y no se puede quitar.
+ *
+ * Si el navegador no sabe leer la imagen, se devuelve tal cual.
+ */
+async function estamparMarca(
+    archivo: File,
+    texto: string,
+    perfil: PerfilDeImagen,
+): Promise<File> {
+    try {
+        const imagen = await createImageBitmap(archivo);
+        const escala = Math.min(
+            1,
+            PERFILES_DE_IMAGEN[perfil].ladoMaximo /
+                Math.max(imagen.width, imagen.height),
+        );
+        const lienzo = document.createElement('canvas');
+        lienzo.width = Math.round(imagen.width * escala);
+        lienzo.height = Math.round(imagen.height * escala);
+
+        const contexto = lienzo.getContext('2d');
+
+        if (!contexto) {
+            return archivo;
+        }
+
+        contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        imagen.close();
+
+        const linea = [fechaHoraDeAhora(), texto].filter(Boolean).join(' · ');
+        const letra = Math.max(14, Math.round(lienzo.width / 40));
+        const margen = Math.round(letra * 0.6);
+
+        contexto.font = `600 ${letra}px system-ui, sans-serif`;
+        contexto.textBaseline = 'middle';
+
+        let mostrado = linea;
+
+        while (
+            mostrado.length > 4 &&
+            contexto.measureText(mostrado).width > lienzo.width - margen * 2
+        ) {
+            mostrado = mostrado.slice(0, -2) + '…';
+        }
+
+        const alto = letra + margen * 2;
+
+        contexto.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        contexto.fillRect(0, lienzo.height - alto, lienzo.width, alto);
+        contexto.fillStyle = '#ffffff';
+        contexto.fillText(mostrado, margen, lienzo.height - alto / 2);
+
+        const blob = await new Promise<Blob | null>((resolver) =>
+            lienzo.toBlob(
+                resolver,
+                'image/jpeg',
+                PERFILES_DE_IMAGEN[perfil].calidad,
+            ),
+        );
+
+        if (!blob) {
+            return archivo;
+        }
+
+        const nombre = archivo.name.replace(/\.[^.]+$/, '') + '.jpg';
+
+        return new File([blob], nombre, { type: 'image/jpeg' });
     } catch {
         return archivo;
     }

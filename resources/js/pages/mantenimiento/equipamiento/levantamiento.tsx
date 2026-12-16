@@ -474,6 +474,7 @@ export default function LevantamientoEquipamiento({
                             {fila.revisado && hayAlgo && (
                                 <CampoArchivo
                                     acepta="imagen"
+                                    marcaDeAgua={`${placa} · ${item.nombre}`}
                                     multiple={fila.fotos.length < maximoFotos}
                                     archivos={fila.fotos}
                                     onArchivos={(fotos) =>

@@ -24,6 +24,8 @@ type Props = {
     /** Botón «Tomar foto», que en el celular abre la cámara de atrás. */
     camara?: boolean;
     perfil?: PerfilDeImagen;
+    /** Graba en cada foto la fecha y hora y este texto (la placa, el ítem). */
+    marcaDeAgua?: string;
     maximoKb?: number;
     /** Porcentaje de la subida en curso (`progress?.percentage` de useForm). */
     progreso?: number | null;
@@ -47,6 +49,7 @@ export function CampoArchivo({
     multiple = false,
     camara = acepta !== 'pdf',
     perfil = 'foto',
+    marcaDeAgua,
     maximoKb,
     progreso = null,
     error,
@@ -60,6 +63,7 @@ export function CampoArchivo({
         acepta,
         perfil,
         maximoKb,
+        marcaDeAgua,
     });
     const subiendo = progreso !== null;
     const bloqueado = deshabilitado || preparando || subiendo;
