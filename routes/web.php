@@ -357,6 +357,8 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.ordenes.store');
     Route::get('mantenimiento/ordenes/{orden}/editar', [OrdenTrabajoController::class, 'edit'])
         ->name('mantenimiento.ordenes.edit');
+    Route::get('mantenimiento/ordenes/{orden}/informe', [OrdenTrabajoController::class, 'informe'])
+        ->name('mantenimiento.ordenes.informe');
     // PUT con fotos: llega como POST con `_method`, porque PHP no lee
     // archivos de un PUT multipart.
     Route::put('mantenimiento/ordenes/{orden}', [OrdenTrabajoController::class, 'update'])

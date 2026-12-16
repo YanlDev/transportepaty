@@ -24,6 +24,7 @@ use App\Models\Vehiculo;
 use App\Services\AlertasDeTaller;
 use App\Services\EjecucionDeOrden;
 use App\Services\FileUploadService;
+use App\Services\InformeDeOrden;
 use App\Services\MaterialesDeOrden;
 use App\Services\ProximoMantenimiento;
 use App\Services\RelojOperativo;
@@ -36,6 +37,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
 
 /**
  * El cuadro de trabajos de taller, desde el celular o la tablet: una orden
@@ -491,6 +493,20 @@ class OrdenTrabajoController extends Controller
         $foto->delete();
 
         return back();
+    }
+
+    /**
+     * El informe de la orden en PDF: trabajos con su mecánico y hora,
+     * repuestos, servicios de terceros y las fotos de antes y después. Los
+     * costos van solo para quien puede verlos.
+     */
+    public function informe(Request $request, OrdenTrabajo $orden, InformeDeOrden $informe): RespuestaHttp
+    {
+        $this->authorize('viewAny', OrdenTrabajo::class);
+
+        $conCostos = $request->user()?->can('verCostos', Articulo::class) ?? false;
+
+        return $informe->pdf($orden, $conCostos)->stream($informe->nombre($orden));
     }
 
     private function guardarFotos(StoreOrdenTrabajoRequest $request, OrdenTrabajo $orden, FileUploadService $subidas): void

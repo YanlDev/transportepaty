@@ -1,5 +1,13 @@
 import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/react';
-import { Check, CircleDot, PackageOpen, Plus, Star, X } from 'lucide-react';
+import {
+    Check,
+    CircleDot,
+    FileDown,
+    PackageOpen,
+    Plus,
+    Star,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     create as crearVale,
@@ -17,6 +25,7 @@ import {
     devolverRequerimiento,
     eliminarFoto,
     index as listaDeOrdenes,
+    informe,
     observar,
     pasarAlCatalogo,
     quitarRepuesto,
@@ -388,6 +397,18 @@ export default function OrdenTrabajo({
                             estado={orden.estado}
                             etiqueta={orden.estado_label}
                         />
+                    )}
+                    {editando && (
+                        <Button asChild variant="outline" size="sm">
+                            <a
+                                href={informe(orden.id).url}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                <FileDown className="size-4" />
+                                Informe PDF
+                            </a>
+                        </Button>
                     )}
                     {editando && orden.puede_anular && (
                         <AnularDialog
