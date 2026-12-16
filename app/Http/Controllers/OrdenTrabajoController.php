@@ -29,6 +29,7 @@ use App\Services\MaterialesDeOrden;
 use App\Services\ProximoMantenimiento;
 use App\Services\RelojOperativo;
 use App\Services\RepuestosDeOrden;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -231,8 +232,9 @@ class OrdenTrabajoController extends Controller
                 'estado' => $orden->estado->value,
                 'fecha' => $orden->fecha->toDateString(),
                 'kilometraje' => $orden->kilometraje,
-                'inicio' => $orden->inicio?->format('Y-m-d\TH:i'),
-                'termino' => $orden->termino?->format('Y-m-d\TH:i'),
+                // El formulario trabaja en hora de Lima; la base, en UTC.
+                'inicio' => $orden->inicio?->timezone(config('app.business_timezone'))->format('Y-m-d\TH:i'),
+                'termino' => $orden->termino?->timezone(config('app.business_timezone'))->format('Y-m-d\TH:i'),
                 'trabajo' => $orden->trabajo,
                 'tecnico' => $orden->tecnico,
                 'observacion' => $orden->observacion,
@@ -526,6 +528,14 @@ class OrdenTrabajoController extends Controller
     private function datosDeLaOrden(StoreOrdenTrabajoRequest $request): array
     {
         $datos = $request->safe()->except(self::FUERA_DE_LA_ORDEN);
+
+        // Taller escribe el inicio y el término en hora de Lima; se guardan
+        // en UTC, igual que cuando el mecánico toca «Empezar» o «Terminar».
+        foreach (['inicio', 'termino'] as $campo) {
+            if (($datos[$campo] ?? null) !== null) {
+                $datos[$campo] = CarbonImmutable::parse($datos[$campo], config('app.business_timezone'))->utc();
+            }
+        }
 
         if (($datos['prioridad'] ?? null) === null) {
             unset($datos['prioridad']);

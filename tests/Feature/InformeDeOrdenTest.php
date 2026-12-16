@@ -11,6 +11,7 @@ use App\Services\InformeDeOrden;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
 
@@ -94,12 +95,46 @@ it('keeps the report away from who cannot see maintenance', function (): void {
         ->assertForbidden();
 });
 
-it('shows in Lima time the start the mechanic marked and keeps the one typed by the workshop', function (): void {
-    $orden = ordenTrabajada($this->tracto, $this->mecanico);
-    $orden->update(['termino' => '2026-12-17 08:15:00', 'terminado_por' => null]);
+it('takes the start and end typed by the workshop in Lima time and keeps them in UTC', function (): void {
+    $orden = OrdenTrabajo::factory()->create(['vehiculo_id' => $this->tracto->id, 'estado' => EstadoOrdenTrabajo::Pendiente]);
 
-    $datos = app(InformeDeOrden::class)->datos($orden->refresh(), conCostos: false);
+    actingAs($this->taller)
+        ->put(route('mantenimiento.ordenes.update', $orden), [
+            'vehiculo_id' => $this->tracto->id,
+            'tipo' => 'correctiva',
+            'estado' => 'en_proceso',
+            'fecha' => '2026-12-16',
+            'trabajo' => 'Cambio de zapatas del eje 2',
+            'inicio' => '2026-12-16T10:30',
+            'termino' => '2026-12-16T19:45',
+        ])
+        ->assertSessionHasNoErrors();
+
+    $orden->refresh();
+
+    expect($orden->getRawOriginal('inicio'))->toBe('2026-12-16 15:30:00')
+        ->and($orden->getRawOriginal('termino'))->toBe('2026-12-17 00:45:00');
+
+    actingAs($this->taller)
+        ->get(route('mantenimiento.ordenes.edit', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('inicial.inicio', '2026-12-16T10:30')
+            ->where('inicial.termino', '2026-12-16T19:45'));
+
+    $datos = app(InformeDeOrden::class)->datos($orden, conCostos: false);
 
     expect($datos['inicio']->format('d/m/Y H:i'))->toBe('16/12/2026 10:30')
-        ->and($datos['termino']->format('d/m/Y H:i'))->toBe('17/12/2026 08:15');
+        ->and($datos['termino']->format('d/m/Y H:i'))->toBe('16/12/2026 19:45');
+});
+
+it('moves to UTC the times the workshop had typed in Lima time', function (): void {
+    $aMano = OrdenTrabajo::factory()->create(['vehiculo_id' => $this->tracto->id, 'inicio' => '2026-12-03 17:00:00', 'termino' => '2026-12-04 10:00:00']);
+    $delMecanico = ordenTrabajada($this->tracto, $this->mecanico);
+
+    $migracion = require database_path('migrations/2026_12_16_160307_pasar_a_utc_horas_escritas_de_ordenes_de_trabajo.php');
+    $migracion->up();
+
+    expect($aMano->refresh()->getRawOriginal('inicio'))->toBe('2026-12-03 22:00:00')
+        ->and($aMano->getRawOriginal('termino'))->toBe('2026-12-04 15:00:00')
+        ->and($delMecanico->refresh()->getRawOriginal('inicio'))->toBe('2026-12-16 15:30:00');
 });

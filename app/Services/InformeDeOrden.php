@@ -45,16 +45,12 @@ class InformeDeOrden
         $terceros = $this->materiales->terceros([$orden->id]);
 
         $ejecucion = $this->ejecucion->vista($orden);
-        $inicio = $this->horaDeOrden($orden->inicio, $orden->iniciado_por !== null);
-        $termino = $this->horaDeOrden($orden->termino, $orden->terminado_por !== null);
+        $inicio = $this->enLima($orden->inicio);
+        $termino = $this->enLima($orden->termino);
 
         $ejecucion['pasos'] = array_map(fn (array $paso): array => [
             ...$paso,
-            'hora' => match ($paso['paso']) {
-                'Empezó el trabajo' => $inicio?->format('d/m/Y H:i'),
-                'Terminó el trabajo' => $termino?->format('d/m/Y H:i'),
-                default => $this->enLima($paso['cuando'])?->format('d/m/Y H:i'),
-            },
+            'hora' => $this->enLima($paso['cuando'])?->format('d/m/Y H:i'),
         ], $ejecucion['pasos']);
 
         return [
@@ -81,24 +77,8 @@ class InformeDeOrden
     }
 
     /**
-     * El inicio y el término de la orden en hora de Lima.
-     *
-     * Se guardan de dos formas: cuando el mecánico toca «Empezar» o
-     * «Terminar» queda el instante en UTC, como todo lo demás; cuando taller
-     * los escribe a mano en el formulario quedan tal cual se escribieron, que
-     * ya es la hora de Lima.
+     * Todo se guarda en UTC; el informe se lee en hora de Lima.
      */
-    private function horaDeOrden(?CarbonInterface $instante, bool $marcadoPorElMecanico): ?CarbonImmutable
-    {
-        if ($instante === null) {
-            return null;
-        }
-
-        return $marcadoPorElMecanico
-            ? $this->enLima($instante)
-            : CarbonImmutable::parse($instante->format('Y-m-d H:i:s'), $this->zona());
-    }
-
     private function enLima(CarbonInterface|string|null $instante): ?CarbonImmutable
     {
         return $instante === null ? null : CarbonImmutable::parse($instante)->timezone($this->zona());
