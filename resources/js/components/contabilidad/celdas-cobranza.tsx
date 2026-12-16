@@ -5,6 +5,7 @@ import { update } from '@/actions/App/Http/Controllers/FacturaController';
 import { CeldaEntidad } from '@/components/contabilidad/celda-entidad';
 import { CeldaMoneda } from '@/components/contabilidad/celda-moneda';
 import { CeldaNuevaFactura } from '@/components/contabilidad/celda-nueva-factura';
+import { RegistrarPagoFila } from '@/components/contabilidad/registrar-pago-fila';
 import { TableCell } from '@/components/ui/table';
 import { ValorEditable } from '@/components/valor-editable';
 import { avisarError } from '@/lib/aviso-error';
@@ -82,6 +83,27 @@ export function CeldasCobranza({
     const url = update(factura.id).url;
     const vencida = factura.dias_vencida !== null && factura.dias_vencida > 0;
     const llevaDetraccion = (factura.detraccion ?? 0) > 0;
+    // Sin ningún cobro, la fecha, la entidad y la operación se registran
+    // juntas en un cuadro: guardadas una por una, la factura pasaba a pagada
+    // con la fecha sola y había que volver a buscarla para el resto.
+    const sinCobro =
+        editable && factura.cobros === 0 && factura.fecha_pago === null;
+    const pagoEnUnPaso = (texto: string) => (
+        <RegistrarPagoFila
+            facturaId={factura.id}
+            numero={factura.numero}
+            moneda={factura.moneda}
+            cuentas={cuentas}
+            trigger={
+                <button
+                    type="button"
+                    className="w-full cursor-pointer rounded-sm px-1 py-0.5 text-left text-muted-foreground/60 hover:bg-accent hover:text-foreground"
+                >
+                    {texto}
+                </button>
+            }
+        />
+    );
 
     return (
         <>
@@ -262,19 +284,23 @@ export function CeldasCobranza({
             </TableCell>
 
             <TableCell className="whitespace-nowrap tabular-nums">
-                <ValorEditable
-                    url={url}
-                    campo="fecha_pago"
-                    valor={factura.fecha_pago}
-                    tipo="fecha"
-                    editable={editable && factura.cobro_en_la_fila}
-                    ancho="min-w-32"
-                    etiqueta="Fecha de pago del neto"
-                >
-                    {factura.fecha_pago
-                        ? formatearFecha(factura.fecha_pago)
-                        : null}
-                </ValorEditable>
+                {sinCobro ? (
+                    pagoEnUnPaso('Registrar pago')
+                ) : (
+                    <ValorEditable
+                        url={url}
+                        campo="fecha_pago"
+                        valor={factura.fecha_pago}
+                        tipo="fecha"
+                        editable={editable && factura.cobro_en_la_fila}
+                        ancho="min-w-32"
+                        etiqueta="Fecha de pago del neto"
+                    >
+                        {factura.fecha_pago
+                            ? formatearFecha(factura.fecha_pago)
+                            : null}
+                    </ValorEditable>
+                )}
                 <AvisoAntesDeEmitir
                     fecha={factura.fecha_pago}
                     emision={factura.fecha_emision}
@@ -302,14 +328,18 @@ export function CeldasCobranza({
             </TableCell>
 
             <TableCell className="whitespace-nowrap text-muted-foreground">
-                <CeldaEntidad
-                    facturaId={factura.id}
-                    moneda={factura.moneda}
-                    cuentaId={factura.cuenta_bancaria_id}
-                    cuenta={factura.cuenta}
-                    cuentas={cuentas}
-                    editable={editable && factura.cobro_en_la_fila}
-                />
+                {sinCobro ? (
+                    pagoEnUnPaso('—')
+                ) : (
+                    <CeldaEntidad
+                        facturaId={factura.id}
+                        moneda={factura.moneda}
+                        cuentaId={factura.cuenta_bancaria_id}
+                        cuenta={factura.cuenta}
+                        cuentas={cuentas}
+                        editable={editable && factura.cobro_en_la_fila}
+                    />
+                )}
                 {/* Cobrada pero sin decir por dónde entró la plata: es
                     justamente el dato que este módulo existe para no perder. */}
                 {factura.fecha_pago !== null &&
@@ -323,18 +353,22 @@ export function CeldasCobranza({
             {/* Con qué operación entró el neto: lo que se busca en el estado
                 de cuenta del banco. */}
             <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                <ValorEditable
-                    url={url}
-                    campo="numero_operacion"
-                    valor={factura.numero_operacion}
-                    editable={editable && factura.cobro_en_la_fila}
-                    ancho="min-w-32"
-                    etiqueta={
-                        factura.cobro_en_efectivo
-                            ? 'N° de recibo de caja'
-                            : 'N° de operación del depósito'
-                    }
-                />
+                {sinCobro ? (
+                    pagoEnUnPaso('—')
+                ) : (
+                    <ValorEditable
+                        url={url}
+                        campo="numero_operacion"
+                        valor={factura.numero_operacion}
+                        editable={editable && factura.cobro_en_la_fila}
+                        ancho="min-w-32"
+                        etiqueta={
+                            factura.cobro_en_efectivo
+                                ? 'N° de recibo de caja'
+                                : 'N° de operación del depósito'
+                        }
+                    />
+                )}
             </TableCell>
 
             {/* La otra mitad del cobro. Sin detracción (flete bajo el umbral)

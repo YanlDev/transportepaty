@@ -139,6 +139,27 @@ it('requires at least one viaje', function (): void {
         ->assertSessionHasErrors('viaje_ids');
 });
 
+it('records the payment date, entity and operation number together from the row', function (): void {
+    $cuenta = CuentaBancaria::factory()->create();
+    $factura = Factura::factory()->create(['fecha_emision' => '2026-09-01', 'monto' => 3500]);
+    Viaje::factory()->hasAttached($factura, relationship: 'facturas')->create();
+
+    actingAs(actorConRol('contador'))
+        ->patch(route('facturas.update', $factura), [
+            'fecha_pago' => '2026-09-20',
+            'cuenta_bancaria_id' => $cuenta->id,
+            'numero_operacion' => '00451287',
+        ])
+        ->assertSessionHasNoErrors();
+
+    $factura->refresh();
+
+    expect($factura->cobros()->count())->toBe(1)
+        ->and($factura->fecha_pago?->toDateString())->toBe('2026-09-20')
+        ->and($factura->cuenta_bancaria_id)->toBe($cuenta->id)
+        ->and($factura->numero_operacion)->toBe('00451287');
+});
+
 it('records the cobro with its cuenta', function (): void {
     $cuenta = CuentaBancaria::factory()->create();
     $factura = Factura::factory()->create(['fecha_emision' => '2026-09-01', 'monto' => 3500]);
