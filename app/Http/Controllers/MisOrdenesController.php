@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\EstadoOrdenTrabajo;
 use App\Enums\PrioridadOrden;
+use App\Enums\TipoOrdenTrabajo;
 use App\Enums\UnidadMedida;
 use App\Http\Requests\IniciarOrdenRequest;
 use App\Http\Requests\PedirRepuestoRequest;
@@ -105,6 +106,7 @@ class MisOrdenesController extends Controller
                 // Con la orden aprobada, el mecánico ve las llantas de la unidad.
                 'puede_ver_llantas' => ! $orden->estado->sinAprobar() && ($registra ?? $mecanico)->can('verUnidad', [Llanta::class, $orden->vehiculo]),
                 'pide_km' => $orden->servicio !== null,
+                'pide_diagnostico' => $orden->tipo === TipoOrdenTrabajo::Correctiva,
                 'observacion' => $orden->observacion,
                 ...$this->ejecucion->vista($orden),
                 // Lo que el almacén ya le entregó para la orden y lo que el
@@ -234,6 +236,7 @@ class MisOrdenesController extends Controller
                 $request->validated('nota'),
                 $request->filled('kilometraje') ? $request->integer('kilometraje') : null,
                 $registra,
+                $request->validated('diagnostico'),
             );
         });
 

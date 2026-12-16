@@ -17,6 +17,8 @@ type Props = {
     error?: string;
     /** Avisa mientras se comprimen, para bloquear el botón de guardar. */
     onPreparando?: (preparando: boolean) => void;
+    /** Se graba en cada foto nueva junto a la fecha y la hora. */
+    marcaDeAgua?: string;
 };
 
 /**
@@ -34,6 +36,7 @@ export function SelectorFotos({
     progreso = null,
     error,
     onPreparando,
+    marcaDeAgua,
 }: Props) {
     const confirmar = useConfirmar();
 
@@ -95,6 +98,7 @@ export function SelectorFotos({
                 progreso={progreso}
                 error={error}
                 onPreparando={onPreparando}
+                marcaDeAgua={marcaDeAgua}
             />
         </div>
     );

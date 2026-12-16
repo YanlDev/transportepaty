@@ -313,7 +313,7 @@ class EjecucionDeOrden
      * El mecánico termina: con foto de cómo quedó y, si dejó tareas sin
      * marcar, diciendo por qué. La orden pasa a operaciones para validarla.
      */
-    public function terminar(OrdenTrabajo $orden, User $mecanico, ?string $nota = null, ?int $kilometraje = null, ?User $registra = null): void
+    public function terminar(OrdenTrabajo $orden, User $mecanico, ?string $nota = null, ?int $kilometraje = null, ?User $registra = null, ?string $diagnostico = null): void
     {
         if (! $orden->estado->enEjecucion()) {
             $this->rechazar('estado', "La {$orden->numero()} está ".mb_strtolower($orden->estado->label()).': no se puede terminar.');
@@ -337,6 +337,7 @@ class EjecucionDeOrden
             'terminado_por' => $mecanico->id,
             'termino_registrado_por' => $registra?->id,
             'nota_mecanico' => filled($nota) ? $nota : $orden->nota_mecanico,
+            'diagnostico' => filled($diagnostico) ? $diagnostico : $orden->diagnostico,
             'kilometraje' => $kilometraje ?? $orden->kilometraje,
         ]);
     }
@@ -424,6 +425,7 @@ class EjecucionDeOrden
             'pasos' => $this->pasos($orden),
             'llantas' => $this->llantas($orden),
             'nota_mecanico' => $orden->nota_mecanico,
+            'diagnostico' => $orden->diagnostico,
             'observacion_revision' => $orden->observacion_revision,
         ];
     }
@@ -516,7 +518,10 @@ class EjecucionDeOrden
                 'usuario' => $orden->terminadoPor?->name,
                 'registrado_por' => $orden->terminoRegistradoPor?->name,
                 'cuando' => $orden->termino->toIso8601String(),
-                'nota' => $orden->nota_mecanico,
+                'nota' => implode("\n", array_filter([
+                    filled($orden->diagnostico) ? "Diagnóstico: {$orden->diagnostico}" : null,
+                    $orden->nota_mecanico,
+                ])) ?: null,
             ],
             ! $revisada ? null : [
                 'paso' => $orden->estado === EstadoOrdenTrabajo::Finalizada ? 'Validada y finalizada' : 'Observada',

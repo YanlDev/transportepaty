@@ -920,6 +920,13 @@ export default function OrdenTrabajo({
 
                         <SelectorFotos
                             titulo="Fotos de antes"
+                            marcaDeAgua={[
+                                tracto ? formatearPlaca(tracto.placa) : null,
+                                editando ? orden.numero : null,
+                                'Antes',
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             nuevas={data.fotos_antes}
                             onNuevas={(fotos) => setData('fotos_antes', fotos)}
                             guardadas={fotosDe(orden, 'antes')}
@@ -1258,6 +1265,13 @@ export default function OrdenTrabajo({
 
                         <SelectorFotos
                             titulo="Fotos de después"
+                            marcaDeAgua={[
+                                tracto ? formatearPlaca(tracto.placa) : null,
+                                editando ? orden.numero : null,
+                                'Después',
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             nuevas={data.fotos_despues}
                             onNuevas={(fotos) =>
                                 setData('fotos_despues', fotos)

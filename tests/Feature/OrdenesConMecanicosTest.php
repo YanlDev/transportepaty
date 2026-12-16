@@ -222,11 +222,11 @@ it('does not finish without the after photo or with unexplained tasks', function
     TareaOrden::factory()->create(['orden_trabajo_id' => $orden->id]);
 
     actingAs($this->mecanico)
-        ->post(route('mis-ordenes.terminar', $orden))
+        ->post(route('mis-ordenes.terminar', $orden), ['diagnostico' => 'Zapatas gastadas'])
         ->assertSessionHasErrors('fotos');
 
     actingAs($this->mecanico)
-        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()]])
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()], 'diagnostico' => 'Zapatas gastadas'])
         ->assertSessionHasErrors('nota');
 
     expect($orden->refresh()->estado)->toBe(EstadoOrdenTrabajo::EnProceso)
@@ -238,7 +238,7 @@ it('finishes with the after photo and hands the order to the workshop', function
     $orden->update(['estado' => EstadoOrdenTrabajo::EnProceso]);
 
     actingAs($this->mecanico)
-        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()], 'nota' => 'Quedó regulado.'])
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()], 'nota' => 'Quedó regulado.', 'diagnostico' => 'Zapatas gastadas'])
         ->assertRedirect(route('mis-ordenes.index'));
 
     $orden->refresh();
@@ -279,7 +279,7 @@ it('lets the workshop send the order back with what to fix', function (): void {
 
     // El mecánico la corrige y la vuelve a terminar.
     actingAs($this->mecanico)
-        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()]])
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [foto()], 'diagnostico' => 'Zapatas gastadas'])
         ->assertSessionHasNoErrors();
 
     expect($orden->refresh()->estado)->toBe(EstadoOrdenTrabajo::PorRevisar);
@@ -669,7 +669,7 @@ it('lets the workshop register every step on behalf of the assigned mechanic', f
         ->post(route('mis-ordenes.tareas.marcar', [$orden, $tarea, ...$por]), ['hecha' => true])
         ->assertSessionHasNoErrors();
     actingAs($this->taller)
-        ->post(route('mis-ordenes.terminar', [$orden, ...$por]), ['fotos' => [foto()]])
+        ->post(route('mis-ordenes.terminar', [$orden, ...$por]), ['fotos' => [foto()], 'diagnostico' => 'Zapatas gastadas'])
         ->assertRedirect(route('mantenimiento.ordenes.edit', $orden));
 
     $orden->refresh();
@@ -715,7 +715,7 @@ it('asks for the same evidence when someone registers for the mechanic', functio
     $orden->update(['estado' => EstadoOrdenTrabajo::EnProceso]);
 
     actingAs($this->taller)
-        ->post(route('mis-ordenes.terminar', [$orden, ...$por]))
+        ->post(route('mis-ordenes.terminar', [$orden, ...$por]), ['diagnostico' => 'Zapatas gastadas'])
         ->assertSessionHasErrors('fotos');
 
     expect($orden->refresh()->estado)->toBe(EstadoOrdenTrabajo::EnProceso);

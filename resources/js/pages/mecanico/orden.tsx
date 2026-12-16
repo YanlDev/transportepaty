@@ -66,6 +66,7 @@ type Orden = OrdenDeMecanico &
         puede_ver_llantas: boolean;
         /** Una preventiva necesita el km para cerrar. */
         pide_km: boolean;
+        pide_diagnostico: boolean;
         observacion: string | null;
         materiales: {
             id: number;
@@ -549,6 +550,7 @@ function Empezar({ orden }: { orden: Orden }) {
                 </p>
                 <SelectorFotos
                     titulo="Antes"
+                    marcaDeAgua={`${orden.placa} · ${orden.numero} · Antes`}
                     nuevas={data.fotos}
                     onNuevas={(fotos) => setData('fotos', fotos)}
                     guardadas={conBorrado(orden.id, guardadas, url)}
@@ -623,6 +625,7 @@ function FotosDurante({ orden }: { orden: Orden }) {
             >
                 <SelectorFotos
                     titulo="Antes"
+                    marcaDeAgua={`${orden.placa} · ${orden.numero} · Antes`}
                     nuevas={data.fotos}
                     onNuevas={(fotos) => setData('fotos', fotos)}
                     guardadas={conBorrado(
@@ -654,7 +657,8 @@ function FotosDurante({ orden }: { orden: Orden }) {
 }
 
 /**
- * Terminar: fotos de cómo quedó, una nota para operaciones y, en una preventiva,
+ * Terminar: fotos de cómo quedó, el diagnóstico (obligatorio en una
+ * correctiva), una nota para operaciones y, en una preventiva,
  * el km. Si quedan tareas sin marcar, la nota es obligatoria.
  */
 function Terminar({ orden }: { orden: Orden }) {
@@ -662,10 +666,12 @@ function Terminar({ orden }: { orden: Orden }) {
     const [preparando, setPreparando] = useState(false);
     const { data, setData, post, processing, progress, errors } = useForm<{
         fotos: File[];
+        diagnostico: string;
         nota: string;
         kilometraje: string;
     }>({
         fotos: [],
+        diagnostico: orden.diagnostico ?? '',
         nota: orden.nota_mecanico ?? '',
         kilometraje:
             orden.kilometraje === null ? '' : String(orden.kilometraje),
@@ -692,6 +698,7 @@ function Terminar({ orden }: { orden: Orden }) {
                 </p>
                 <SelectorFotos
                     titulo="Después"
+                    marcaDeAgua={`${orden.placa} · ${orden.numero} · Después`}
                     nuevas={data.fotos}
                     onNuevas={(fotos) => setData('fotos', fotos)}
                     guardadas={conBorrado(orden.id, guardadas, url)}
@@ -707,6 +714,23 @@ function Terminar({ orden }: { orden: Orden }) {
                         error={errors.kilometraje}
                     />
                 )}
+
+                <div className="grid gap-1.5">
+                    <Label htmlFor="orden-diagnostico">
+                        Diagnóstico
+                        {!orden.pide_diagnostico && ' (opcional)'}
+                    </Label>
+                    <Textarea
+                        id="orden-diagnostico"
+                        rows={3}
+                        value={data.diagnostico}
+                        onChange={(evento) =>
+                            setData('diagnostico', evento.target.value)
+                        }
+                        placeholder="Qué causó la falla"
+                    />
+                    <InputError message={errors.diagnostico} />
+                </div>
 
                 <div className="grid gap-1.5">
                     <Label htmlFor="orden-nota">

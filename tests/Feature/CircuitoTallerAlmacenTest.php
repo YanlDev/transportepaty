@@ -125,7 +125,7 @@ it('runs a work order from the pre-order to the validated job, buying and issuin
     // 6. El mecánico trabaja y termina; operaciones valida.
     actingAs($mecanico)->post(route('mis-ordenes.iniciar', $orden))->assertSessionHasNoErrors();
     actingAs($mecanico)->post(route('mis-ordenes.tareas.marcar', [$orden, $orden->tareas()->sole()]), ['hecha' => true])->assertSessionHasNoErrors();
-    actingAs($mecanico)->post(route('mis-ordenes.terminar', $orden), ['fotos' => [$foto()]])->assertSessionHasNoErrors();
+    actingAs($mecanico)->post(route('mis-ordenes.terminar', $orden), ['fotos' => [$foto()], 'diagnostico' => 'Zapatas gastadas'])->assertSessionHasNoErrors();
 
     actingAs($operaciones)
         ->put(route('mantenimiento.ordenes.update', $orden), [

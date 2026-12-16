@@ -2,6 +2,8 @@
 
 use App\Enums\EstadoOrdenTrabajo;
 use App\Enums\TipoVehiculo;
+use App\Models\Acople;
+use App\Models\Conductor;
 use App\Models\OrdenTrabajo;
 use App\Models\RepuestoOrden;
 use App\Models\TareaOrden;
@@ -49,7 +51,7 @@ function ordenTrabajada(Vehiculo $vehiculo, User $mecanico): OrdenTrabajo
         ->post(route('mis-ordenes.tareas.marcar', [$orden, $tarea]), ['hecha' => true])
         ->assertSessionHasNoErrors();
     actingAs($mecanico)
-        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [UploadedFile::fake()->image('despues.jpg', 800, 600)], 'nota' => 'Quedó regulado.'])
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [UploadedFile::fake()->image('despues.jpg', 800, 600)], 'nota' => 'Quedó regulado.', 'diagnostico' => 'Zapatas gastadas por desalineación'])
         ->assertSessionHasNoErrors();
 
     Carbon::setTestNow();
@@ -80,10 +82,10 @@ it('says who did each task and when, in Lima time, with the photos', function ()
         ->toContain('Desmontar ruedas del eje 2')
         ->toContain($this->mecanico->name)
         ->toContain('16/12/2026 10:30')
-        ->toContain('Zapata de freno')
         ->toContain('Quedó regulado.')
-        ->toContain('Fotos · Antes')
-        ->toContain('Fotos · Después')
+        ->toContain('Zapatas gastadas por desalineación')
+        ->toContain('Antes del mantenimiento')
+        ->toContain('Después del mantenimiento')
         ->not->toContain('Costo de la orden');
 });
 
@@ -137,4 +139,35 @@ it('moves to UTC the times the workshop had typed in Lima time', function (): vo
     expect($aMano->refresh()->getRawOriginal('inicio'))->toBe('2026-12-03 22:00:00')
         ->and($aMano->getRawOriginal('termino'))->toBe('2026-12-04 15:00:00')
         ->and($delMecanico->refresh()->getRawOriginal('inicio'))->toBe('2026-12-16 15:30:00');
+});
+
+it('asks for the diagnosis when finishing a corrective order, not a preventive one', function (): void {
+    $orden = OrdenTrabajo::factory()->create(['vehiculo_id' => $this->tracto->id, 'estado' => EstadoOrdenTrabajo::EnProceso]);
+    $orden->mecanicos()->attach($this->mecanico->id, ['responsable' => true]);
+
+    actingAs($this->mecanico)
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [UploadedFile::fake()->image('despues.jpg')]])
+        ->assertSessionHasErrors('diagnostico');
+
+    actingAs($this->mecanico)
+        ->post(route('mis-ordenes.terminar', $orden), ['fotos' => [UploadedFile::fake()->image('despues.jpg')], 'diagnostico' => 'Manguera de aire rota'])
+        ->assertSessionHasNoErrors();
+
+    expect($orden->refresh()->diagnostico)->toBe('Manguera de aire rota')
+        ->and($orden->estado)->toBe(EstadoOrdenTrabajo::PorRevisar);
+});
+
+it('dates each photo and shows who was driving the unit that day', function (): void {
+    $carreta = Vehiculo::factory()->create(['tipo' => TipoVehiculo::Carreta, 'placa' => 'CAR-202']);
+    $conductor = Conductor::factory()->create(['nombres' => 'Juan', 'apellidos' => 'Quispe Mamani']);
+    Acople::query()->create(['tracto_id' => $this->tracto->id, 'carreta_id' => $carreta->id, 'conductor_id' => $conductor->id, 'desde' => '2026-12-01']);
+    $orden = ordenTrabajada($this->tracto, $this->mecanico);
+    $orden->update(['fecha' => '2026-12-16']);
+
+    $datos = app(InformeDeOrden::class)->datos($orden->refresh(), conCostos: false);
+    $html = view('pdf.informe-orden', $datos)->render();
+
+    expect($datos['fotos']['antes'][0]['hora'])->toBe('16/12/2026 10:30')
+        ->and($html)->toContain('CAR202')
+        ->toContain('Juan Quispe Mamani');
 });

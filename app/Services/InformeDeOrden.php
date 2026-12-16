@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\TipoVehiculo;
+use App\Models\Acople;
 use App\Models\OrdenTrabajo;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as Documento;
@@ -10,19 +12,23 @@ use Carbon\CarbonInterface;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
- * El informe de una orden de trabajo, en PDF: qué se pidió, quién lo hizo y
- * cuándo, cada tarea con su mecánico y su hora, los repuestos que pidió y
- * los que salieron del almacén, los servicios de terceros, las llantas que
- * se movieron y el panel fotográfico de antes y después.
+ * El informe de mantenimiento de una unidad, en PDF: la orden de trabajo con
+ * sus datos, la unidad como andaba ese día (tracto, carreta y conductor),
+ * qué se pidió y qué causó la falla, las actividades con su mecánico y su
+ * hora, los repuestos que salieron del almacén, el próximo servicio y las
+ * fotos de antes y después con la hora en que se tomaron.
  *
- * No guarda nada propio: junta lo que ya dice la pantalla de la orden. Los
- * costos solo van si quien lo descarga puede verlos.
+ * No guarda nada propio: junta lo que ya dice la orden. Los costos solo van
+ * si quien lo descarga puede verlos. Todas las horas, en hora de Lima.
+ *
+ * @phpstan-type FotoDelInforme array{ruta: string, hora: string}
  */
 class InformeDeOrden
 {
     public function __construct(
         private readonly EjecucionDeOrden $ejecucion,
         private readonly MaterialesDeOrden $materiales,
+        private readonly ProximoMantenimiento $proximo,
         private readonly CodigoQr $qr,
     ) {}
 
@@ -38,34 +44,35 @@ class InformeDeOrden
      */
     public function datos(OrdenTrabajo $orden, bool $conCostos): array
     {
-        $orden->load(['vehiculo:id,placa,marca,modelo,tipo', 'servicio', 'media', 'anuladoPor:id,name']);
+        $orden->load(['vehiculo', 'servicio', 'media', 'anuladoPor:id,name', 'revisadoPor:id,name']);
 
         $url = route('mantenimiento.ordenes.edit', $orden);
-        $lineas = $this->materiales->lineas($orden);
-        $terceros = $this->materiales->terceros([$orden->id]);
-
-        $ejecucion = $this->ejecucion->vista($orden);
         $inicio = $this->enLima($orden->inicio);
         $termino = $this->enLima($orden->termino);
+        $ejecucion = $this->ejecucion->vista($orden);
 
-        $ejecucion['pasos'] = array_map(fn (array $paso): array => [
-            ...$paso,
-            'hora' => $this->enLima($paso['cuando'])?->format('d/m/Y H:i'),
-        ], $ejecucion['pasos']);
+        $ejecucion['tareas'] = array_map(fn (array $tarea): array => [
+            ...$tarea,
+            'hora' => $this->enLima($tarea['hecha_at'])?->format('d/m/Y H:i'),
+        ], $ejecucion['tareas']);
 
         return [
             'orden' => $orden,
             'inicio' => $inicio,
             'termino' => $termino,
+            'acople' => $this->acopleDelDia($orden),
             'ejecucion' => $ejecucion,
-            'materiales' => $lineas,
-            'terceros' => $terceros,
+            'materiales' => $this->materiales->lineas($orden),
+            'terceros' => $this->materiales->terceros([$orden->id]),
             'costo' => $conCostos ? $this->materiales->costo($orden) : null,
             'conCostos' => $conCostos,
+            'proximo' => $orden->estaAnulado() ? null : $this->proximo->paraVehiculo($orden->vehiculo)['proximo'],
             'fotos' => [
-                'antes' => $this->rutasDeFotos($orden, 'antes'),
-                'despues' => $this->rutasDeFotos($orden, 'despues'),
+                'antes' => $this->fotos($orden, 'antes'),
+                'despues' => $this->fotos($orden, 'despues'),
             ],
+            'revisado' => $this->enLima($orden->revisado_at),
+            'generado' => $this->enLima(now()),
             'url' => $url,
             'qr' => $this->qr->celdas($url),
         ];
@@ -77,26 +84,43 @@ class InformeDeOrden
     }
 
     /**
+     * Con qué carreta y qué conductor andaba la unidad el día de la orden.
+     */
+    private function acopleDelDia(OrdenTrabajo $orden): ?Acople
+    {
+        $columna = $orden->vehiculo->tipo === TipoVehiculo::Tracto ? 'tracto_id' : 'carreta_id';
+        $dia = $orden->fecha->toDateString();
+
+        return Acople::query()
+            ->where($columna, $orden->vehiculo_id)
+            ->whereDate('desde', '<=', $dia)
+            ->where(fn ($consulta) => $consulta->whereNull('hasta')->orWhereDate('hasta', '>=', $dia))
+            ->with(['tracto:id,placa', 'carreta:id,placa', 'conductor:id,nombres,apellidos'])
+            ->latest('desde')
+            ->first();
+    }
+
+    /**
      * Todo se guarda en UTC; el informe se lee en hora de Lima.
      */
     private function enLima(CarbonInterface|string|null $instante): ?CarbonImmutable
     {
-        return $instante === null ? null : CarbonImmutable::parse($instante)->timezone($this->zona());
-    }
-
-    private function zona(): string
-    {
-        return (string) config('app.business_timezone');
+        return $instante === null ? null : CarbonImmutable::parse($instante)->timezone((string) config('app.business_timezone'));
     }
 
     /**
-     * @return list<string>
+     * Las fotos de un momento, con la hora en que se subieron.
+     *
+     * @return list<FotoDelInforme>
      */
-    private function rutasDeFotos(OrdenTrabajo $orden, string $coleccion): array
+    private function fotos(OrdenTrabajo $orden, string $coleccion): array
     {
         return array_values($orden->getMedia($coleccion)
-            ->map(fn (Media $foto): string => $foto->getPath())
-            ->filter(fn (string $ruta): bool => is_file($ruta))
+            ->filter(fn (Media $foto): bool => is_file($foto->getPath()))
+            ->map(fn (Media $foto): array => [
+                'ruta' => $foto->getPath(),
+                'hora' => (string) $this->enLima($foto->created_at)?->format('d/m/Y H:i'),
+            ])
             ->all());
     }
 }

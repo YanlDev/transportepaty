@@ -58,6 +58,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property int|null $terminado_por
  * @property int|null $termino_registrado_por
  * @property string|null $nota_mecanico
+ * @property string|null $diagnostico La causa que encontró el mecánico.
  * @property int|null $revisado_por
  * @property Carbon|null $revisado_at
  * @property string|null $observacion_revision
@@ -94,6 +95,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'terminado_por',
     'termino_registrado_por',
     'nota_mecanico',
+    'diagnostico',
     'revisado_por',
     'revisado_at',
     'observacion_revision',

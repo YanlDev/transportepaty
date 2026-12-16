@@ -270,6 +270,8 @@ export type EjecucionDeOrden = {
     pasos: PasoDeOrden[];
     llantas: LlantaDeOrden[];
     nota_mecanico: string | null;
+    /** La causa que encontró el mecánico. */
+    diagnostico: string | null;
     observacion_revision: string | null;
 };
 
