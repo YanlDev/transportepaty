@@ -1,3 +1,4 @@
+import { Slot } from '@radix-ui/react-slot';
 import { Download, ExternalLink, X } from 'lucide-react';
 import {
     Dialog,
@@ -6,6 +7,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialogo-responsivo';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 type Props = {
     /** Vacío cuando el registro todavía no tiene archivo adjunto. */
@@ -37,6 +39,19 @@ export function DocumentoVisorDialog({
     detalle,
     trigger,
 }: Props) {
+    const esCelular = useIsMobile();
+
+    // El navegador del celular no muestra un PDF dentro de la página: la
+    // ventana quedaba en blanco. Ahí se abre directo con el visor del
+    // teléfono, en otra pestaña.
+    if (esCelular && esPdf && url !== '') {
+        return (
+            <Slot onClick={() => window.open(url, '_blank', 'noopener')}>
+                {trigger}
+            </Slot>
+        );
+    }
+
     return (
         <Dialog>
             <DialogTrigger asChild>{trigger}</DialogTrigger>

@@ -91,13 +91,15 @@ export function DocumentoTarjeta({
     // nunca se trunca: si falta ancho, se corta el número de documento, que se
     // puede leer en el visor.
     const detalle = (
-        <p className="flex min-w-0 items-baseline gap-1 text-xs text-muted-foreground">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
             {documento?.numero && (
                 <>
-                    <span className="truncate font-mono">
+                    <span className="max-w-full min-w-0 truncate font-mono">
                         {documento.numero}
                     </span>
-                    <span aria-hidden>·</span>
+                    <span aria-hidden className="max-sm:hidden">
+                        ·
+                    </span>
                 </>
             )}
             {/* El vencimiento se corrige acá mismo, de un clic: es el
@@ -213,7 +215,7 @@ export function DocumentoTarjeta({
     const chipEstado = (
         <span
             className={cn(
-                'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
+                'inline-block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
                 documento === null && estado === 'vigente'
                     ? estiloDocumento.faltante.chip
                     : tema.chip,
@@ -251,8 +253,9 @@ export function DocumentoTarjeta({
                         {ranura.label}
                     </p>
                     {detalle}
+                    <div className="mt-1 sm:hidden">{chipEstado}</div>
                 </div>
-                {chipEstado}
+                <div className="shrink-0 max-sm:hidden">{chipEstado}</div>
                 {acciones}
             </div>
         );
@@ -272,13 +275,18 @@ export function DocumentoTarjeta({
                     {ranura.label}
                 </p>
                 <div className="mt-0.5">{detalle}</div>
+                {estado !== 'vigente' && (
+                    <div className="mt-1 sm:hidden">{chipEstado}</div>
+                )}
             </div>
 
             {/* El chip solo aparece cuando hay algo que avisar. Un «Vigente»
                 en cada fila es ruido —lo normal es que todo esté al día— y
                 encima se comía el ancho del número y la fecha, que es lo que
                 de verdad se viene a leer acá. */}
-            {estado !== 'vigente' && chipEstado}
+            {estado !== 'vigente' && (
+                <div className="shrink-0 max-sm:hidden">{chipEstado}</div>
+            )}
 
             {acciones}
         </div>
