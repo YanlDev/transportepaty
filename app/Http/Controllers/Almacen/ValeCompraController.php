@@ -528,7 +528,10 @@ class ValeCompraController extends Controller
         abort_unless($detalle->vale_compra_id === $vale->id && $detalle->es_servicio, 404);
 
         $request->validate(
-            ['comprobante' => ['required', ...ReglasDeArchivo::imagenOPdf()]],
+            [
+                'comprobante' => ['required', ...ReglasDeArchivo::imagenOPdf()],
+                'numero_comprobante' => ['nullable', 'string', 'max:60'],
+            ],
             ['comprobante.required' => 'Adjunta el comprobante del servicio.'],
         );
 
@@ -541,9 +544,17 @@ class ValeCompraController extends Controller
         }
 
         DB::transaction(function () use ($request, $vale, $detalle): void {
-            $detalle->update(['atendido_at' => now(), 'atendido_por' => $request->user()?->id]);
+            $detalle->update([
+                'atendido_at' => now(),
+                'atendido_por' => $request->user()?->id,
+                'numero_comprobante' => $request->filled('numero_comprobante') ? mb_strtoupper(trim($request->string('numero_comprobante')->toString())) : null,
+            ]);
 
-            $this->subidas->guardar($vale, $request->file('comprobante'), 'comprobantes_servicio', 'comprobante');
+            // De qué línea es el comprobante: el informe de la orden lo pone
+            // junto a su servicio.
+            $this->subidas->guardar($vale, $request->file('comprobante'), 'comprobantes_servicio', 'comprobante')
+                ->setCustomProperty('detalle_id', $detalle->id)
+                ->save();
         });
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Servicio confirmado: ya cuenta en el costo de la orden.']);

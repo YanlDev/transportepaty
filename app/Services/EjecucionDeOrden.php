@@ -265,6 +265,23 @@ class EjecucionDeOrden
     }
 
     /**
+     * Taller finaliza la orden desde su formulario: lo que el mecánico no
+     * marcó queda hecho por el responsable, a la hora del término, y
+     * registrado por quien la finalizó. Validar la orden es dar por hecho
+     * el trabajo; sin esto el informe decía «no» en cada actividad.
+     */
+    public function cerrarTareasAlFinalizar(OrdenTrabajo $orden, User $registra): void
+    {
+        $responsable = $orden->mecanicos()->wherePivot('responsable', true)->first() ?? $orden->mecanicos()->first();
+
+        $orden->tareas()->whereNull('hecha_at')->update([
+            'hecha_at' => $orden->termino ?? now(),
+            'hecha_por' => $responsable?->id,
+            'registrada_por' => $registra->id,
+        ]);
+    }
+
+    /**
      * Lo que pide un servicio del plan (con los niveles que contiene), como
      * tareas: es la lista con la que nace una preventiva.
      *

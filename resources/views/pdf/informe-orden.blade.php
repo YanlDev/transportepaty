@@ -15,7 +15,6 @@
     $numero = fn (float $valor): string => rtrim(rtrim(number_format($valor, 3, '.', ''), '0'), '.');
     $soles = fn (float $valor): string => 'S/ '.number_format($valor, 2);
     $responsable = collect($ejecucion['mecanicos'])->firstWhere('responsable', true);
-    $otros = collect($ejecucion['mecanicos'])->where('responsable', false)->pluck('nombre');
     $esTracto = $orden->vehiculo->tipo->value === 'tracto';
     $duracion = $inicio && $termino && $termino->greaterThanOrEqualTo($inicio) ? $inicio->diff($termino) : null;
     $usados = collect($materiales)->filter(fn (array $linea): bool => $linea['cantidad'] - $linea['devuelto'] > 0)->values();
@@ -106,9 +105,10 @@
                     </tr>
                     <tr><td class="rotulo">Lugar de atención</td><td>{{ $orden->ubicacion ?? 'Taller Paty (base)' }}</td></tr>
                     <tr><td class="rotulo">Mecánico responsable</td><td>{{ $responsable['nombre'] ?? $orden->tecnico ?? '—' }}</td></tr>
-                    @if ($otros->isNotEmpty())
-                        <tr><td class="rotulo">Apoyo</td><td>{{ $otros->join(', ') }}</td></tr>
-                    @endif
+                    <tr>
+                        <td class="rotulo">Mecánicos que realizaron</td>
+                        <td>{{ collect($ejecucion['mecanicos'])->pluck('nombre')->join(', ') ?: ($orden->tecnico ?? '—') }}</td>
+                    </tr>
                 </table>
             </td>
             <td style="width: 50%; vertical-align: top; padding-left: 4px;">
@@ -142,9 +142,7 @@
         <tr>
             <td style="width: 50%; vertical-align: top; padding-right: 4px;">
                 <div class="barra">4. Descripción de la incidencia</div>
-                <div class="caja texto">{{ $orden->trabajo }}@if ($orden->observacion)
-
-<span class="gris">{{ $orden->observacion }}</span>@endif</div>
+                <div class="caja texto">{{ $orden->trabajo }}</div>
             </td>
             <td style="width: 50%; vertical-align: top; padding-left: 4px;">
                 <div class="barra">5. Diagnóstico realizado</div>
@@ -183,8 +181,8 @@
     @endif
 
     {{-- 7: repuestos --}}
-    <div class="barra seccion">7. Repuestos y materiales utilizados</div>
-    @if ($usados->isEmpty() && $terceros === [])
+    <div class="barra seccion">7. Repuestos y materiales del almacén</div>
+    @if ($usados->isEmpty())
         <div class="caja gris" style="min-height: 0;">No salió nada del almacén para esta orden.</div>
     @else
         <table class="ancho lista">
@@ -218,27 +216,87 @@
                         @endif
                     </tr>
                 @endforeach
-                @foreach ($terceros as $indice => $servicio)
+            </tbody>
+        </table>
+    @endif
+
+    {{-- 8: servicios contratados por pedido --}}
+    <div class="barra seccion">8. Servicios contratados</div>
+    @if ($terceros === [])
+        <div class="caja gris" style="min-height: 0;">Sin pedidos de servicio para esta orden.</div>
+    @else
+        <table class="ancho lista">
+            <thead>
+                <tr>
+                    <th style="width: 62px;">Pedido</th>
+                    <th>Servicio</th>
+                    <th style="width: 120px;">Proveedor</th>
+                    <th style="width: 82px;">Factura</th>
+                    <th style="width: 62px;">Estado</th>
+                    @if ($conCostos)
+                        <th class="num">Monto</th>
+                    @endif
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($terceros as $servicio)
                     <tr>
-                        <td>{{ $usados->count() + $indice + 1 }}</td>
-                        <td>Servicio</td>
+                        <td>{{ $servicio['vale'] }}</td>
                         <td>{{ $servicio['descripcion'] }}</td>
-                        <td class="num">1</td>
-                        <td>serv.</td>
-                        <td>{{ $servicio['proveedor'] }} · {{ $servicio['vale'] }}@if (! $servicio['atendido']) <span class="gris">(por atender)</span>@endif</td>
+                        <td>{{ $servicio['proveedor'] }}</td>
+                        <td>{{ $servicio['numero_comprobante'] ?? ($servicio['atendido'] ? 'en el sistema' : '—') }}</td>
+                        <td>{{ $servicio['atendido'] ? 'Atendido' : 'Por atender' }}</td>
                         @if ($conCostos)
                             <td class="num">{{ $soles($servicio['total']) }}</td>
                         @endif
                     </tr>
                 @endforeach
-                @if ($costo !== null)
+            </tbody>
+        </table>
+    @endif
+
+    @if ($costo !== null && ($usados->isNotEmpty() || $terceros !== []))
+        <p class="derecha" style="margin-top: 4px;">
+            <strong>Costo de la orden (almacén y servicios atendidos): {{ $soles($costo) }}</strong>
+        </p>
+    @endif
+
+    {{-- 9: gastos manuales --}}
+    @if ($gastos->isNotEmpty())
+        <div class="barra seccion">9. Gastos adicionales (registro manual)</div>
+        <table class="ancho lista">
+            <thead>
+                <tr>
+                    <th style="width: 72px;">Fecha y hora</th>
+                    <th>Descripción</th>
+                    <th style="width: 120px;">Proveedor</th>
+                    <th style="width: 82px;">Comprobante</th>
+                    @if ($conCostos)
+                        <th class="num">Monto</th>
+                    @endif
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($gastos as $gasto)
                     <tr>
-                        <td colspan="6" class="derecha"><strong>Costo de la orden</strong></td>
-                        <td class="num"><strong>{{ $soles($costo) }}</strong></td>
+                        <td>{{ $gasto['hora'] ?? '—' }}</td>
+                        <td>{{ $gasto['descripcion'] }}</td>
+                        <td>{{ $gasto['proveedor'] ?? '—' }}</td>
+                        <td>{{ $gasto['numero_comprobante'] ?? '—' }}</td>
+                        @if ($conCostos)
+                            <td class="num">{{ $soles($gasto['monto']) }}</td>
+                        @endif
+                    </tr>
+                @endforeach
+                @if ($totalGastos !== null)
+                    <tr>
+                        <td colspan="4" class="derecha"><strong>Total gastos manuales</strong></td>
+                        <td class="num"><strong>{{ $soles($totalGastos) }}</strong></td>
                     </tr>
                 @endif
             </tbody>
         </table>
+        <p class="gris" style="font-size: 7.5px; margin-top: 2px;">Registrados a mano en la orden, sin pedido de servicio: no forman parte del almacén ni del costo de la orden.</p>
     @endif
 
     @if ($ejecucion['llantas'] !== [])
@@ -268,20 +326,26 @@
     <table class="ancho seccion">
         <tr>
             <td style="width: 66%; vertical-align: top; padding-right: 4px;">
-                <div class="barra">8. Observaciones</div>
-                <div class="caja texto">@if ($orden->nota_mecanico)<strong>Mecánico:</strong> {{ $orden->nota_mecanico }}@endif
+                <div class="barra">10. Observaciones</div>
+                <div class="caja texto">@if ($orden->observacion){{ $orden->observacion }}
+@endif
+@if ($orden->nota_mecanico)<strong>Mecánico:</strong> {{ $orden->nota_mecanico }}
+@endif
 @if ($orden->observacion_revision)<strong>Taller:</strong> {{ $orden->observacion_revision }}@endif
-@if (! $orden->nota_mecanico && ! $orden->observacion_revision)—@endif</div>
+@if (! $orden->observacion && ! $orden->nota_mecanico && ! $orden->observacion_revision)—@endif</div>
             </td>
             <td style="width: 34%; vertical-align: top; padding-left: 4px;">
                 <div class="barra">Próximo mantenimiento</div>
                 <div class="caja centro">
-                    @if ($proximo)
+                    @if ($proximoIndicado)
+                        <strong class="texto">{{ $proximoIndicado }}</strong>
+                        @if ($proximo)<br><span class="gris">Plan: {{ $proximo['codigo'] }}@if ($proximo['proximo_km']) a los {{ number_format($proximo['proximo_km']) }} km @endif</span>@endif
+                    @elseif ($proximo)
                         <strong>{{ $proximo['codigo'] }} · {{ $proximo['nombre'] }}</strong><br>
                         @if ($proximo['proximo_km']) a los {{ number_format($proximo['proximo_km']) }} km @endif
                         @if ($proximo['vence_el'])<br>o el {{ Carbon::parse($proximo['vence_el'])->format('d/m/Y') }}@endif
                     @else
-                        <span class="gris">Sin plan preventivo</span>
+                        <span class="gris">No indicado</span>
                     @endif
                 </div>
             </td>
@@ -290,7 +354,7 @@
 
     {{-- 9: fotos --}}
     @if ($fotos['antes'] !== [] || $fotos['despues'] !== [])
-        <div class="barra seccion">9. Evidencia fotográfica</div>
+        <div class="barra seccion">11. Evidencia fotográfica</div>
         @foreach (['antes' => 'Antes del mantenimiento', 'despues' => 'Después del mantenimiento'] as $coleccion => $titulo)
             @if ($fotos[$coleccion] !== [])
                 <p style="font-weight: bold; margin: 5px 0 3px;">{{ $titulo }}</p>
@@ -313,9 +377,33 @@
         @endforeach
     @endif
 
+    {{-- 12: comprobantes --}}
+    @if ($comprobantes !== [])
+        <div class="barra seccion">12. Comprobantes de servicios y gastos</div>
+        <table class="ancho fotos" style="margin-top: 4px;">
+            @foreach (array_chunk($comprobantes, 3) as $fila)
+                <tr>
+                    @foreach ($fila as $comprobante)
+                        <td>
+                            @if ($comprobante['ruta'])
+                                <img class="foto" src="{{ $comprobante['ruta'] }}" alt="">
+                            @else
+                                <div class="caja gris centro" style="height: 60px;">PDF en el sistema<br>{{ $comprobante['archivo'] }}</div>
+                            @endif
+                            <p class="pie-foto">{{ $comprobante['de'] }}</p>
+                        </td>
+                    @endforeach
+                    @for ($vacia = count($fila); $vacia < 3; $vacia++)
+                        <td></td>
+                    @endfor
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     {{-- 10: conformidad --}}
     <div style="page-break-inside: avoid;">
-        <div class="barra seccion">10. Conformidad</div>
+        <div class="barra seccion">13. Conformidad</div>
         <table class="ancho firma" style="margin-top: 6px;">
             <tr>
                 <td>

@@ -1,15 +1,19 @@
 <?php
 
 use App\Enums\EstadoOrdenTrabajo;
+use App\Enums\EstadoValeCompra;
 use App\Enums\TipoVehiculo;
 use App\Models\Acople;
 use App\Models\Conductor;
+use App\Models\GastoOrden;
 use App\Models\OrdenTrabajo;
 use App\Models\RepuestoOrden;
 use App\Models\TareaOrden;
 use App\Models\User;
+use App\Models\ValeCompra;
 use App\Models\Vehiculo;
 use App\Services\InformeDeOrden;
+use App\Services\MaterialesDeOrden;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -170,4 +174,151 @@ it('dates each photo and shows who was driving the unit that day', function (): 
     expect($datos['fotos']['antes'][0]['hora'])->toBe('16/12/2026 10:30')
         ->and($html)->toContain('CAR202')
         ->toContain('Juan Quispe Mamani');
+});
+
+/** Un pedido aprobado con un servicio de tercero, ya atendido y con factura. */
+function pedidoDeServicio(?OrdenTrabajo $orden, string $servicio, float $monto): ValeCompra
+{
+    $vale = ValeCompra::factory()->create([
+        'estado' => EstadoValeCompra::Aprobado,
+        'orden_trabajo_id' => $orden?->id,
+        'total' => $monto,
+    ]);
+    $vale->detalles()->create([
+        'descripcion' => $servicio,
+        'es_servicio' => true,
+        'cantidad' => 1,
+        'precio_unitario' => $monto,
+        'total' => $monto,
+        'atendido_at' => now(),
+        'numero_comprobante' => 'F001-000123',
+    ]);
+
+    return $vale;
+}
+
+it('lists the contracted services with their invoice and the manual expenses apart', function (): void {
+    $orden = ordenTrabajada($this->tracto, $this->mecanico);
+    pedidoDeServicio($orden, 'Rectificado de tambor', 350);
+
+    actingAs($this->taller)
+        ->post(route('mantenimiento.ordenes.gastos.store', $orden), [
+            'descripcion' => 'Soldadura de soporte en ruta',
+            'proveedor' => 'Taller El Chino',
+            'numero_comprobante' => 'r-55',
+            'monto' => '80.50',
+            'fecha' => '2026-12-16T14:20',
+            'comprobantes' => [UploadedFile::fake()->image('recibo.jpg')],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $gasto = GastoOrden::query()->sole();
+
+    expect($gasto->numero_comprobante)->toBe('R-55')
+        ->and($gasto->getRawOriginal('fecha'))->toBe('2026-12-16 19:20:00')
+        ->and($gasto->getMedia('comprobantes'))->toHaveCount(1)
+        // La contingencia no es costo de la orden.
+        ->and(app(MaterialesDeOrden::class)->costo($orden))->toBe(350.0);
+
+    $datos = app(InformeDeOrden::class)->datos($orden->refresh(), conCostos: true);
+    $html = view('pdf.informe-orden', $datos)->render();
+
+    expect($datos['totalGastos'])->toBe(80.5)
+        ->and($datos['comprobantes'])->toHaveCount(1)
+        ->and($html)->toContain('Servicios contratados')
+        ->toContain('Rectificado de tambor')
+        ->toContain('F001-000123')
+        ->toContain('Gastos adicionales (registro manual)')
+        ->toContain('Soldadura de soporte en ruta')
+        ->toContain('16/12/2026 14:20');
+
+    actingAs($this->taller)
+        ->get(route('mantenimiento.ordenes.edit', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('materiales.terceros.0.numero_comprobante', 'F001-000123')
+            ->where('materiales.gastos.0.descripcion', 'Soldadura de soporte en ruta')
+            ->has('materiales.gastos.0.comprobantes', 1));
+
+    actingAs($this->taller)
+        ->delete(route('mantenimiento.ordenes.gastos.destroy', [$orden, $gasto]))
+        ->assertSessionHasNoErrors();
+
+    expect(GastoOrden::query()->count())->toBe(0);
+});
+
+it('does not let the mechanic write manual expenses nor remove one from another order', function (): void {
+    $orden = ordenTrabajada($this->tracto, $this->mecanico);
+    $otra = OrdenTrabajo::factory()->create(['vehiculo_id' => $this->tracto->id]);
+    $ajeno = GastoOrden::factory()->create(['orden_trabajo_id' => $otra->id]);
+
+    actingAs($this->mecanico)
+        ->post(route('mantenimiento.ordenes.gastos.store', $orden), ['descripcion' => 'Algo', 'monto' => 10, 'fecha' => '2026-12-16T10:00'])
+        ->assertForbidden();
+
+    actingAs($this->taller)
+        ->delete(route('mantenimiento.ordenes.gastos.destroy', [$orden, $ajeno]))
+        ->assertNotFound();
+});
+
+it('links to the order a service request that was made without it', function (): void {
+    $orden = ordenTrabajada($this->tracto, $this->mecanico);
+    $suelto = pedidoDeServicio(null, 'Cambio de válvula APS', 420);
+    $deOtra = pedidoDeServicio(OrdenTrabajo::factory()->create(), 'Otro servicio', 100);
+
+    actingAs($this->taller)
+        ->get(route('mantenimiento.ordenes.edit', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->has('materiales.pedidos_ligables', 1)
+            ->where('materiales.pedidos_ligables.0.id', $suelto->id));
+
+    actingAs($this->taller)
+        ->post(route('mantenimiento.ordenes.pedidos.ligar', $orden), ['vale_compra_id' => $deOtra->id])
+        ->assertSessionHasErrors('vale_compra_id');
+
+    actingAs($this->taller)
+        ->post(route('mantenimiento.ordenes.pedidos.ligar', $orden), ['vale_compra_id' => $suelto->id])
+        ->assertSessionHasNoErrors();
+
+    expect($suelto->refresh()->orden_trabajo_id)->toBe($orden->id)
+        ->and($suelto->vehiculo_id)->toBe($this->tracto->id)
+        ->and(app(MaterialesDeOrden::class)->costo($orden))->toBe(420.0);
+});
+
+it('marks the pending tasks as done when the workshop finishes the order from its form', function (): void {
+    $orden = OrdenTrabajo::factory()->create([
+        'vehiculo_id' => $this->tracto->id,
+        'estado' => EstadoOrdenTrabajo::EnProceso,
+        'termino' => '2026-12-16 22:00:00',
+    ]);
+    $orden->mecanicos()->attach($this->mecanico->id, ['responsable' => true]);
+    $tarea = TareaOrden::factory()->create(['orden_trabajo_id' => $orden->id, 'descripcion' => 'Revisar válvula APS']);
+
+    actingAs($this->taller)
+        ->put(route('mantenimiento.ordenes.update', $orden), [
+            'vehiculo_id' => $this->tracto->id,
+            'tipo' => $orden->tipo->value,
+            'estado' => EstadoOrdenTrabajo::Finalizada->value,
+            'fecha' => $orden->fecha->format('Y-m-d'),
+            'trabajo' => $orden->trabajo,
+            'termino' => '2026-12-16T17:00',
+            'diagnostico' => 'Válvula APS con fuga',
+            'proximo_mantenimiento' => 'Cambio de válvula APS en 15 días',
+            'mecanicos' => [$this->mecanico->id],
+            'responsable_id' => $this->mecanico->id,
+            'tareas' => [['id' => $tarea->id, 'descripcion' => 'Revisar válvula APS']],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $tarea->refresh();
+    $orden->refresh();
+
+    expect($tarea->hecha_por)->toBe($this->mecanico->id)
+        ->and($tarea->registrada_por)->toBe($this->taller->id)
+        ->and($tarea->getRawOriginal('hecha_at'))->toBe('2026-12-16 22:00:00')
+        ->and($orden->diagnostico)->toBe('Válvula APS con fuga')
+        ->and($orden->proximo_mantenimiento)->toBe('Cambio de válvula APS en 15 días');
+
+    $html = view('pdf.informe-orden', app(InformeDeOrden::class)->datos($orden, conCostos: false))->render();
+
+    expect($html)->toContain('Cambio de válvula APS en 15 días');
 });

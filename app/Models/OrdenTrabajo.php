@@ -59,6 +59,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property int|null $termino_registrado_por
  * @property string|null $nota_mecanico
  * @property string|null $diagnostico La causa que encontró el mecánico.
+ * @property string|null $proximo_mantenimiento Lo que taller deja indicado para la próxima vez.
  * @property int|null $revisado_por
  * @property Carbon|null $revisado_at
  * @property string|null $observacion_revision
@@ -96,6 +97,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
     'termino_registrado_por',
     'nota_mecanico',
     'diagnostico',
+    'proximo_mantenimiento',
     'revisado_por',
     'revisado_at',
     'observacion_revision',
@@ -148,6 +150,17 @@ class OrdenTrabajo extends Model implements HasMedia
     public function salidas(): HasMany
     {
         return $this->hasMany(SalidaAlmacen::class);
+    }
+
+    /**
+     * Lo que pagó por fuera del almacén: servicios contratados y gastos, con
+     * su comprobante.
+     *
+     * @return HasMany<GastoOrden, $this>
+     */
+    public function gastos(): HasMany
+    {
+        return $this->hasMany(GastoOrden::class)->orderBy('fecha')->orderBy('id');
     }
 
     /**

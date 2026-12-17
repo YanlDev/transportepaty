@@ -167,6 +167,9 @@ export type ServicioTercero = {
     proveedor: string;
     total: number | null;
     atendido: boolean;
+    atendido_at: string | null;
+    /** El N° de la factura del proveedor, anotado al confirmar. */
+    numero_comprobante: string | null;
 };
 
 /** Lo que ve quien verifica un pedido sin cuenta en el sistema. */

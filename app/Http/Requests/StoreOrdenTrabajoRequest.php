@@ -78,6 +78,8 @@ class StoreOrdenTrabajoRequest extends FormRequest
             'trabajo' => ['required', 'string', 'max:5000'],
             'tecnico' => ['nullable', 'string', 'max:150'],
             'observacion' => ['nullable', 'string', 'max:2000'],
+            'diagnostico' => ['nullable', 'string', 'max:2000'],
+            'proximo_mantenimiento' => ['nullable', 'string', 'max:500'],
             'justificacion_materiales' => ['nullable', 'string', 'min:10', 'max:1000'],
             'fotos_antes' => ['nullable', 'array', 'max:'.self::MAXIMO_FOTOS],
             'fotos_antes.*' => ReglasDeArchivo::imagen(),

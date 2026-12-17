@@ -44,6 +44,8 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialogo-responsivo';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import {
@@ -621,7 +623,10 @@ function ConfirmarServicioDialog({
     const [abierto, setAbierto] = useState(false);
     const [preparando, setPreparando] = useState(false);
     const { data, setData, post, processing, errors, progress, reset } =
-        useForm<{ comprobante: File | null }>({ comprobante: null });
+        useForm<{ comprobante: File | null; numero_comprobante: string }>({
+            comprobante: null,
+            numero_comprobante: '',
+        });
 
     const confirmar = (evento: React.FormEvent) => {
         evento.preventDefault();
@@ -653,7 +658,25 @@ function ConfirmarServicioDialog({
                             orden.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="py-4">
+                    <div className="grid gap-4 py-4">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={`servicio-${linea.id}-comprobante`}>
+                                N° de factura o recibo
+                            </Label>
+                            <Input
+                                id={`servicio-${linea.id}-comprobante`}
+                                value={data.numero_comprobante}
+                                maxLength={60}
+                                placeholder="F001-00012345"
+                                onChange={(evento) =>
+                                    setData(
+                                        'numero_comprobante',
+                                        evento.target.value,
+                                    )
+                                }
+                            />
+                            <InputError message={errors.numero_comprobante} />
+                        </div>
                         <CampoArchivo
                             archivos={
                                 data.comprobante ? [data.comprobante] : []

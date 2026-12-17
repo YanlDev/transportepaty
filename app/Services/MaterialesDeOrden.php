@@ -177,7 +177,7 @@ class MaterialesDeOrden
      * pedidos de compra aprobados. Cuentan como costo una vez atendidos.
      *
      * @param  list<int>  $ordenIds
-     * @return list<array{id: int, orden_trabajo_id: int, vale_id: int, vale: string, descripcion: string, proveedor: string, total: float, atendido: bool}>
+     * @return list<array{id: int, orden_trabajo_id: int, vale_id: int, vale: string, descripcion: string, proveedor: string, total: float, atendido: bool, atendido_at: string|null, numero_comprobante: string|null}>
      */
     public function terceros(array $ordenIds): array
     {
@@ -200,6 +200,8 @@ class MaterialesDeOrden
                 'proveedor' => $detalle->vale->proveedor->nombre(),
                 'total' => (float) $detalle->total,
                 'atendido' => $detalle->atendido_at !== null,
+                'atendido_at' => $detalle->atendido_at?->toIso8601String(),
+                'numero_comprobante' => $detalle->numero_comprobante,
             ])
             ->all());
     }

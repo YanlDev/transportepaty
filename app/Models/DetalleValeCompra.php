@@ -21,10 +21,11 @@ use Illuminate\Support\Carbon;
  * @property string $total
  * @property Carbon|null $atendido_at
  * @property int|null $atendido_por
+ * @property string|null $numero_comprobante El N° de la factura del servicio.
  * @property-read ValeCompra $vale
  * @property-read Articulo|null $articulo
  */
-#[Fillable(['vale_compra_id', 'articulo_id', 'descripcion', 'es_servicio', 'cantidad', 'precio_unitario', 'total', 'atendido_at', 'atendido_por'])]
+#[Fillable(['vale_compra_id', 'articulo_id', 'descripcion', 'es_servicio', 'cantidad', 'precio_unitario', 'total', 'atendido_at', 'atendido_por', 'numero_comprobante'])]
 class DetalleValeCompra extends Model
 {
     protected $table = 'detalles_vale_compra';

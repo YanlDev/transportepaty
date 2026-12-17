@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\EstadoOrdenTrabajo;
+use App\Enums\EstadoValeCompra;
 use App\Enums\PrioridadOrden;
 use App\Enums\TipoOrdenTrabajo;
 use App\Enums\TipoVehiculo;
@@ -13,6 +14,7 @@ use App\Http\Requests\PedirRepuestoRequest;
 use App\Http\Requests\StoreOrdenTrabajoRequest;
 use App\Http\Requests\UpdateOrdenTrabajoRequest;
 use App\Models\Articulo;
+use App\Models\GastoOrden;
 use App\Models\OrdenTrabajo;
 use App\Models\PlanMantenimiento;
 use App\Models\RepuestoOrden;
@@ -180,6 +182,10 @@ class OrdenTrabajoController extends Controller
                 ? $tareas
                 : $this->ejecucion->tareasDelPlan($orden->servicio));
 
+            if ($orden->estado === EstadoOrdenTrabajo::Finalizada && $request->user() !== null) {
+                $this->ejecucion->cerrarTareasAlFinalizar($orden, $request->user());
+            }
+
             return $orden;
         });
 
@@ -239,6 +245,8 @@ class OrdenTrabajoController extends Controller
                 'tecnico' => $orden->tecnico,
                 'observacion' => $orden->observacion,
                 'justificacion_materiales' => $orden->justificacion_materiales,
+                'diagnostico' => $orden->diagnostico,
+                'proximo_mantenimiento' => $orden->proximo_mantenimiento,
                 'prioridad' => $orden->prioridad->value,
                 'ubicacion' => $orden->ubicacion,
                 'mecanicos' => $orden->mecanicos->modelKeys(),
@@ -268,6 +276,27 @@ class OrdenTrabajoController extends Controller
                     $materiales->terceros([$orden->id]),
                 ),
                 'puede_pedir_compra' => $request->user()?->can('create', ValeCompra::class) ?? false,
+                // Pedidos con servicios hechos sin la orden, para ligarlos.
+                'pedidos_ligables' => $orden->estaAnulado() ? [] : $this->pedidosLigables(),
+                // La contingencia: lo pagado sin pedido de servicio.
+                'gastos' => $orden->gastos()->with('media')->get()
+                    ->map(fn (GastoOrden $gasto): array => [
+                        'id' => $gasto->id,
+                        'descripcion' => $gasto->descripcion,
+                        'proveedor' => $gasto->proveedor,
+                        'numero_comprobante' => $gasto->numero_comprobante,
+                        'monto' => (float) $gasto->monto,
+                        'fecha' => $gasto->fecha?->toIso8601String(),
+                        'comprobantes' => $gasto->getMedia('comprobantes')
+                            ->map(fn (Media $archivo): array => [
+                                'id' => $archivo->id,
+                                'url' => $archivo->getUrl(),
+                                'es_pdf' => $archivo->mime_type === 'application/pdf',
+                            ])
+                            ->values()
+                            ->all(),
+                    ])
+                    ->all(),
                 // Lo que pide el nivel guardado: si se cambia el servicio,
                 // se actualiza al guardar.
                 'requeridos' => $orden->servicio === null ? [] : $materiales->requeridos($orden->servicio, $orden),
@@ -297,6 +326,10 @@ class OrdenTrabajoController extends Controller
 
             if ($request->has('tareas')) {
                 $this->ejecucion->guardarTareas($orden, $request->validated('tareas') ?? []);
+            }
+
+            if ($orden->estado === EstadoOrdenTrabajo::Finalizada && $request->user() !== null) {
+                $this->ejecucion->cerrarTareasAlFinalizar($orden, $request->user());
             }
         });
 
@@ -498,6 +531,26 @@ class OrdenTrabajoController extends Controller
     }
 
     /**
+     * Liga a la orden un pedido con servicios que se hizo sin ella: desde ahí
+     * sus servicios cuentan en el costo de la orden y salen en su informe.
+     */
+    public function ligarPedido(Request $request, OrdenTrabajo $orden): RedirectResponse
+    {
+        $this->authorize('update', $orden);
+
+        $datos = $request->validate(['vale_compra_id' => ['required', 'integer']]);
+        $vale = ValeCompra::query()->vigentes()->whereNull('orden_trabajo_id')->whereKey($datos['vale_compra_id'])->first();
+
+        if ($vale === null) {
+            throw ValidationException::withMessages(['vale_compra_id' => 'Ese pedido no existe, está anulado o ya es de otra orden.']);
+        }
+
+        $vale->update(['orden_trabajo_id' => $orden->id, 'vehiculo_id' => $vale->vehiculo_id ?? $orden->vehiculo_id]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$vale->numero()} ligado a la {$orden->numero()}."]);
+    }
+
+    /**
      * El informe de la orden en PDF: trabajos con su mecánico y hora,
      * repuestos, servicios de terceros y las fotos de antes y después. Los
      * costos van solo para quien puede verlos.
@@ -509,6 +562,34 @@ class OrdenTrabajoController extends Controller
         $conCostos = $request->user()?->can('verCostos', Articulo::class) ?? false;
 
         return $informe->pdf($orden, $conCostos)->stream($informe->nombre($orden));
+    }
+
+    /**
+     * Los pedidos con algún servicio que no son de ninguna orden, de los
+     * más recientes.
+     *
+     * @return list<array{id: int, numero: string, proveedor: string, servicios: string, total: float, estado: string}>
+     */
+    private function pedidosLigables(): array
+    {
+        return array_values(ValeCompra::query()
+            ->vigentes()
+            ->whereNull('orden_trabajo_id')
+            ->where('estado', '!=', EstadoValeCompra::Rechazado)
+            ->whereHas('detalles', fn (Builder $detalle) => $detalle->where('es_servicio', true))
+            ->with(['proveedor', 'detalles' => fn ($detalle) => $detalle->where('es_servicio', true)])
+            ->latest('id')
+            ->limit(40)
+            ->get()
+            ->map(fn (ValeCompra $vale): array => [
+                'id' => $vale->id,
+                'numero' => $vale->numero(),
+                'proveedor' => $vale->proveedor->nombre(),
+                'servicios' => $vale->detalles->pluck('descripcion')->join(', '),
+                'total' => (float) $vale->total,
+                'estado' => $vale->estado->value,
+            ])
+            ->all());
     }
 
     private function guardarFotos(StoreOrdenTrabajoRequest $request, OrdenTrabajo $orden, FileUploadService $subidas): void

@@ -109,6 +109,30 @@ export type MaterialesOrden = {
     puede_pedir_compra: boolean;
     puede_despachar: boolean;
     ve_almacen: boolean;
+    /** Pedidos con servicios hechos sin orden, para ligarlos a esta. */
+    pedidos_ligables: PedidoLigable[];
+    /** Lo pagado sin pedido de servicio: la contingencia. */
+    gastos: GastoManual[];
+};
+
+export type PedidoLigable = {
+    id: number;
+    numero: string;
+    proveedor: string;
+    servicios: string;
+    total: number;
+    estado: string;
+};
+
+/** Un gasto que se anotó a mano en la orden, con su comprobante. */
+export type GastoManual = {
+    id: number;
+    descripcion: string;
+    proveedor: string | null;
+    numero_comprobante: string | null;
+    monto: number;
+    fecha: string | null;
+    comprobantes: { id: number; url: string; es_pdf: boolean }[];
 };
 
 export type OrdenResumen = {

@@ -5,6 +5,7 @@ import {
     FileDown,
     PackageOpen,
     Plus,
+    Receipt,
     Star,
     X,
 } from 'lucide-react';
@@ -14,6 +15,10 @@ import {
     show as verVale,
 } from '@/actions/App/Http/Controllers/Almacen/SalidaAlmacenController';
 import compras from '@/actions/App/Http/Controllers/Almacen/ValeCompraController';
+import {
+    destroy as quitarGasto,
+    store as guardarGasto,
+} from '@/actions/App/Http/Controllers/GastoOrdenController';
 import { show as llantasDeUnidad } from '@/actions/App/Http/Controllers/LlantaController';
 import mantenimiento from '@/actions/App/Http/Controllers/MantenimientoController';
 import { show as pantallaDelMecanico } from '@/actions/App/Http/Controllers/MisOrdenesController';
@@ -26,6 +31,7 @@ import {
     eliminarFoto,
     index as listaDeOrdenes,
     informe,
+    ligarPedido,
     observar,
     pasarAlCatalogo,
     quitarRepuesto,
@@ -34,6 +40,7 @@ import {
     update,
 } from '@/actions/App/Http/Controllers/OrdenTrabajoController';
 import { AnularDialog } from '@/components/almacen/anular-dialog';
+import { CampoArchivo } from '@/components/campo-archivo';
 import InputError from '@/components/input-error';
 import { formatearKm } from '@/components/mantenimiento/estado-mantenimiento';
 import { SelectorFotos } from '@/components/mantenimiento/selector-fotos';
@@ -73,6 +80,8 @@ type Inicial = {
     tecnico?: string | null;
     observacion?: string | null;
     justificacion_materiales?: string | null;
+    diagnostico?: string | null;
+    proximo_mantenimiento?: string | null;
     prioridad?: string;
     ubicacion?: string | null;
     mecanicos?: number[];
@@ -141,6 +150,8 @@ type Formulario = {
     tecnico: string;
     observacion: string;
     justificacion_materiales: string;
+    diagnostico: string;
+    proximo_mantenimiento: string;
     prioridad: string;
     ubicacion: string;
     mecanicos: number[];
@@ -175,6 +186,8 @@ const PASO_DE_CAMPO: Record<string, number> = {
     fotos_antes: 1,
     estado: 2,
     justificacion_materiales: 2,
+    diagnostico: 2,
+    proximo_mantenimiento: 2,
     fotos_despues: 2,
     inicio: 2,
     termino: 2,
@@ -252,6 +265,8 @@ export default function OrdenTrabajo({
             tecnico: inicial.tecnico ?? '',
             observacion: inicial.observacion ?? '',
             justificacion_materiales: inicial.justificacion_materiales ?? '',
+            diagnostico: inicial.diagnostico ?? '',
+            proximo_mantenimiento: inicial.proximo_mantenimiento ?? '',
             prioridad: inicial.prioridad ?? 'normal',
             ubicacion: inicial.ubicacion ?? '',
             mecanicos: inicial.mecanicos ?? [],
@@ -935,10 +950,22 @@ export default function OrdenTrabajo({
                         />
 
                         {editando && materiales && (
-                            <Materiales
-                                ordenId={orden.id}
-                                materiales={materiales}
-                            />
+                            <>
+                                <Materiales
+                                    ordenId={orden.id}
+                                    materiales={materiales}
+                                />
+                                <GastosExtra
+                                    ordenId={orden.id}
+                                    materiales={materiales}
+                                    placa={
+                                        tractos.find(
+                                            (unidad) =>
+                                                unidad.id === orden.vehiculo_id,
+                                        )?.placa ?? ''
+                                    }
+                                />
+                            </>
                         )}
 
                         {!editando && (
@@ -1312,6 +1339,42 @@ export default function OrdenTrabajo({
                         </div>
 
                         <div className="grid gap-1.5">
+                            <Label htmlFor="orden-diagnostico">
+                                Diagnóstico: qué causó la falla (opcional)
+                            </Label>
+                            <Textarea
+                                id="orden-diagnostico"
+                                rows={2}
+                                value={data.diagnostico}
+                                onChange={(evento) =>
+                                    setData('diagnostico', evento.target.value)
+                                }
+                            />
+                            <InputError message={errors.diagnostico} />
+                        </div>
+
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="orden-proximo">
+                                Próximo mantenimiento (opcional)
+                            </Label>
+                            <Input
+                                id="orden-proximo"
+                                className="h-11"
+                                placeholder="Ej.: cambio de válvula APS en 15 días o a los 370 000 km"
+                                value={data.proximo_mantenimiento}
+                                onChange={(evento) =>
+                                    setData(
+                                        'proximo_mantenimiento',
+                                        evento.target.value,
+                                    )
+                                }
+                            />
+                            <InputError
+                                message={errors.proximo_mantenimiento}
+                            />
+                        </div>
+
+                        <div className="grid gap-1.5">
                             <Label htmlFor="orden-observacion">
                                 Observación (opcional)
                             </Label>
@@ -1516,6 +1579,8 @@ function Materiales({
                                     >
                                         {servicio.vale}
                                     </Link>
+                                    {servicio.numero_comprobante &&
+                                        ` · Factura ${servicio.numero_comprobante}`}
                                 </span>
                             </span>
                             <span className="shrink-0 text-right text-xs tabular-nums">
@@ -1566,6 +1631,347 @@ function Materiales({
                     Los repuestos los entrega el almacén a nombre de esta orden.
                     Lo que no se use se devuelve desde el vale.
                 </p>
+            )}
+        </section>
+    );
+}
+
+/** Para escribir la hora de Lima en un campo datetime-local. */
+function ahoraEnLima(): string {
+    return new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+    })
+        .format(new Date())
+        .replace(' ', 'T');
+}
+
+function fechaHoraEnLima(iso: string | null): string {
+    if (iso === null) {
+        return '—';
+    }
+
+    return new Intl.DateTimeFormat('es-PE', {
+        timeZone: 'America/Lima',
+        dateStyle: 'short',
+        timeStyle: 'short',
+    }).format(new Date(iso));
+}
+
+/**
+ * Servicios y gastos fuera del almacén. Lo normal es el pedido de servicio
+ * (se ve arriba, con su factura); un pedido hecho sin la orden se liga aquí.
+ * Lo que se pagó sin pedido se anota a mano como contingencia: sale en el
+ * informe, pero no toca el almacén ni el costo de la orden.
+ */
+function GastosExtra({
+    ordenId,
+    materiales,
+    placa,
+}: {
+    ordenId: number;
+    materiales: MaterialesOrden;
+    placa: string;
+}) {
+    const [pedido, setPedido] = useState<string>('');
+    const [ligando, setLigando] = useState(false);
+    const [abierto, setAbierto] = useState(false);
+    const [preparando, setPreparando] = useState(false);
+    const formulario = useForm<{
+        descripcion: string;
+        proveedor: string;
+        numero_comprobante: string;
+        monto: string;
+        fecha: string;
+        comprobantes: File[];
+    }>({
+        descripcion: '',
+        proveedor: '',
+        numero_comprobante: '',
+        monto: '',
+        fecha: ahoraEnLima(),
+        comprobantes: [],
+    });
+    const { data, setData, errors, processing, progress } = formulario;
+    const { gastos, pedidos_ligables: ligables } = materiales;
+    const total = gastos.reduce((suma, gasto) => suma + gasto.monto, 0);
+
+    const ligar = () => {
+        if (pedido === '') {
+            return;
+        }
+
+        router.post(
+            ligarPedido.url(ordenId),
+            { vale_compra_id: Number(pedido) },
+            {
+                preserveScroll: true,
+                onStart: () => setLigando(true),
+                onFinish: () => setLigando(false),
+                onSuccess: () => setPedido(''),
+            },
+        );
+    };
+
+    const guardar = () => {
+        formulario.post(guardarGasto.url(ordenId), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                formulario.reset();
+                setData('fecha', ahoraEnLima());
+                setAbierto(false);
+            },
+        });
+    };
+
+    const quitar = (gastoId: number) => {
+        if (!window.confirm('¿Quitar este gasto de la orden?')) {
+            return;
+        }
+
+        router.delete(quitarGasto.url({ orden: ordenId, gasto: gastoId }), {
+            preserveScroll: true,
+        });
+    };
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                    <Receipt className="size-4 text-muted-foreground" />
+                    Servicios y gastos extra
+                </h2>
+                {gastos.length > 0 && (
+                    <span className="text-sm font-semibold tabular-nums">
+                        {formatearSoles(total)}
+                    </span>
+                )}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+                Lo normal es pedir el servicio desde «Pedir compra o servicio»:
+                así sale en el informe con su factura y cuenta en el costo. Si
+                el pedido se hizo sin esta orden, lígalo aquí.
+            </p>
+
+            {ligables.length > 0 && (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <select
+                        aria-label="Pedido de servicio para ligar"
+                        className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
+                        value={pedido}
+                        onChange={(evento) => setPedido(evento.target.value)}
+                    >
+                        <option value="">Elegir un pedido de servicio…</option>
+                        {ligables.map((ligable) => (
+                            <option key={ligable.id} value={ligable.id}>
+                                {ligable.numero} · {ligable.proveedor} ·{' '}
+                                {ligable.servicios} ·{' '}
+                                {formatearSoles(ligable.total)}
+                            </option>
+                        ))}
+                    </select>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11"
+                        disabled={pedido === '' || ligando}
+                        onClick={ligar}
+                    >
+                        {ligando && <Spinner />}
+                        Ligar a la orden
+                    </Button>
+                </div>
+            )}
+
+            {gastos.length > 0 && (
+                <ul className="divide-y border-t text-sm">
+                    {gastos.map((gasto) => (
+                        <li
+                            key={gasto.id}
+                            className="flex items-start justify-between gap-3 py-2"
+                        >
+                            <span className="flex min-w-0 flex-col">
+                                <span>{gasto.descripcion}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    Registro manual ·{' '}
+                                    {fechaHoraEnLima(gasto.fecha)}
+                                    {gasto.proveedor && ` · ${gasto.proveedor}`}
+                                    {gasto.numero_comprobante &&
+                                        ` · ${gasto.numero_comprobante}`}
+                                </span>
+                                {gasto.comprobantes.length > 0 && (
+                                    <span className="flex flex-wrap gap-2 text-xs">
+                                        {gasto.comprobantes.map(
+                                            (archivo, indice) => (
+                                                <a
+                                                    key={archivo.id}
+                                                    href={archivo.url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="underline underline-offset-2"
+                                                >
+                                                    {archivo.es_pdf
+                                                        ? 'PDF'
+                                                        : 'Foto'}{' '}
+                                                    {indice + 1}
+                                                </a>
+                                            ),
+                                        )}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                                <span className="text-xs tabular-nums">
+                                    {formatearSoles(gasto.monto)}
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Quitar gasto"
+                                    onClick={() => quitar(gasto.id)}
+                                >
+                                    <X className="size-4" />
+                                </Button>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            {!abierto ? (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    className="self-start text-muted-foreground"
+                    onClick={() => setAbierto(true)}
+                >
+                    <Plus className="size-4" />
+                    Anotar un gasto sin pedido (contingencia)
+                </Button>
+            ) : (
+                <div className="flex flex-col gap-3 rounded-lg border border-dashed p-3">
+                    <p className="text-xs text-muted-foreground">
+                        Solo si no hubo pedido de servicio. Sale en el informe
+                        como registro manual; no toca el almacén ni el costo de
+                        la orden.
+                    </p>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="gasto-descripcion">Qué se pagó</Label>
+                        <Input
+                            id="gasto-descripcion"
+                            className="h-11"
+                            placeholder="Ej.: rectificado de tambor en tornería"
+                            value={data.descripcion}
+                            onChange={(evento) =>
+                                setData('descripcion', evento.target.value)
+                            }
+                        />
+                        <InputError message={errors.descripcion} />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="gasto-proveedor">
+                                Proveedor (opcional)
+                            </Label>
+                            <Input
+                                id="gasto-proveedor"
+                                className="h-11"
+                                value={data.proveedor}
+                                onChange={(evento) =>
+                                    setData('proveedor', evento.target.value)
+                                }
+                            />
+                            <InputError message={errors.proveedor} />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="gasto-comprobante">
+                                N° de factura o recibo (opcional)
+                            </Label>
+                            <Input
+                                id="gasto-comprobante"
+                                className="h-11"
+                                value={data.numero_comprobante}
+                                onChange={(evento) =>
+                                    setData(
+                                        'numero_comprobante',
+                                        evento.target.value,
+                                    )
+                                }
+                            />
+                            <InputError message={errors.numero_comprobante} />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="gasto-fecha">Fecha y hora</Label>
+                            <Input
+                                id="gasto-fecha"
+                                type="datetime-local"
+                                className="h-11"
+                                value={data.fecha}
+                                onChange={(evento) =>
+                                    setData('fecha', evento.target.value)
+                                }
+                            />
+                            <InputError message={errors.fecha} />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="gasto-monto">Monto (S/)</Label>
+                            <Input
+                                id="gasto-monto"
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                min="0"
+                                className="h-11"
+                                value={data.monto}
+                                onChange={(evento) =>
+                                    setData('monto', evento.target.value)
+                                }
+                            />
+                            <InputError message={errors.monto} />
+                        </div>
+                    </div>
+                    <div className="grid gap-1.5">
+                        <Label>Foto o PDF del comprobante (hasta 4)</Label>
+                        <CampoArchivo
+                            archivos={data.comprobantes}
+                            onArchivos={(lista) =>
+                                setData('comprobantes', lista.slice(0, 4))
+                            }
+                            multiple
+                            perfil="comprobante"
+                            marcaDeAgua={[placa, 'Comprobante']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            progreso={progress?.percentage ?? null}
+                            error={errores(errors, 'comprobantes')}
+                            onPreparando={setPreparando}
+                        />
+                    </div>
+                    <div className="flex gap-2">
+                        <Button
+                            type="button"
+                            disabled={processing || preparando}
+                            onClick={guardar}
+                        >
+                            {processing && <Spinner />}
+                            Guardar gasto
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setAbierto(false)}
+                        >
+                            Cancelar
+                        </Button>
+                    </div>
+                </div>
             )}
         </section>
     );

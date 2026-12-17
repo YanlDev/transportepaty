@@ -41,6 +41,7 @@ use App\Http\Controllers\EmisionGreController;
 use App\Http\Controllers\EquipamientoCarretaController;
 use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\GalonesPorTramoController;
+use App\Http\Controllers\GastoOrdenController;
 use App\Http\Controllers\GuiaPorAsignarController;
 use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\LecturaKilometrajeController;
@@ -359,6 +360,12 @@ Route::middleware('auth')->group(function () {
         ->name('mantenimiento.ordenes.edit');
     Route::get('mantenimiento/ordenes/{orden}/informe', [OrdenTrabajoController::class, 'informe'])
         ->name('mantenimiento.ordenes.informe');
+    Route::post('mantenimiento/ordenes/{orden}/pedidos', [OrdenTrabajoController::class, 'ligarPedido'])
+        ->name('mantenimiento.ordenes.pedidos.ligar');
+    Route::post('mantenimiento/ordenes/{orden}/gastos', [GastoOrdenController::class, 'store'])
+        ->name('mantenimiento.ordenes.gastos.store');
+    Route::delete('mantenimiento/ordenes/{orden}/gastos/{gasto}', [GastoOrdenController::class, 'destroy'])
+        ->name('mantenimiento.ordenes.gastos.destroy');
     // PUT con fotos: llega como POST con `_method`, porque PHP no lee
     // archivos de un PUT multipart.
     Route::put('mantenimiento/ordenes/{orden}', [OrdenTrabajoController::class, 'update'])
