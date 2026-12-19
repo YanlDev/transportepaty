@@ -8,7 +8,6 @@ use App\Enums\TipoMovimientoEquipamiento;
 use App\Enums\TipoVehiculo;
 use App\Models\Acople;
 use App\Models\ConteoEquipamiento;
-use App\Models\DetalleConteoEquipamiento;
 use App\Models\DetalleIngreso;
 use App\Models\DetalleSalida;
 use App\Models\ItemEquipamiento;
@@ -338,6 +337,27 @@ class EquipamientoDeUnidades
             ->where(fn ($query) => $query->whereIn('vehiculo_id', $ids)->orWhereIn('vehiculo_destino_id', $ids))
             ->get();
 
+        // Indexados una sola vez: recorrerlos por cada fierro e ítem volvía
+        // la portada de Mantenimiento de varios segundos.
+        $salenPor = $movimientos->groupBy(fn (MovimientoEquipamiento $movimiento): string => "{$movimiento->vehiculo_id}-{$movimiento->item_equipamiento_id}");
+        $lleganPor = $movimientos
+            ->filter(fn (MovimientoEquipamiento $movimiento): bool => $movimiento->vehiculo_destino_id !== null && $movimiento->tipo === TipoMovimientoEquipamiento::Traslado)
+            ->groupBy(fn (MovimientoEquipamiento $movimiento): string => "{$movimiento->vehiculo_destino_id}-{$movimiento->item_equipamiento_id}");
+
+        $detallesPor = [];
+
+        foreach (array_filter($ultimos) as $conteo) {
+            if (isset($detallesPor[$conteo->id])) {
+                continue;
+            }
+
+            $detallesPor[$conteo->id] = [];
+
+            foreach ($conteo->detalles as $detalle) {
+                $detallesPor[$conteo->id]["{$detalle->vehiculo_id}-{$detalle->item_equipamiento_id}"] ??= $detalle;
+            }
+        }
+
         $delAlmacen = $this->delAlmacen($ids, $items);
 
         $vencimientos = VencimientoEquipamiento::query()
@@ -359,9 +379,8 @@ class EquipamientoDeUnidades
             $filas = [];
 
             foreach ($items as $item) {
-                $propios = $movimientos->where('item_equipamiento_id', $item->id);
-                $salen = $propios->where('vehiculo_id', $id);
-                $llegan = $propios->where('vehiculo_destino_id', $id)->where('tipo', TipoMovimientoEquipamiento::Traslado);
+                $salen = $salenPor->get("{$id}-{$item->id}") ?? collect();
+                $llegan = $lleganPor->get("{$id}-{$item->id}") ?? collect();
                 $vales = $delAlmacen["{$id}-{$item->articulo_id}"] ?? ['cantidad' => 0, 'ultimo' => null];
 
                 $asignado = max(0, (int) $salen->where('tipo', TipoMovimientoEquipamiento::SaldoInicial)->sum('cantidad')
@@ -371,7 +390,7 @@ class EquipamientoDeUnidades
                     - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Baja)->sum('cantidad')
                     - (int) $salen->where('tipo', TipoMovimientoEquipamiento::Reingreso)->sum('cantidad'));
 
-                $detalle = $conteo?->detalles->first(fn (DetalleConteoEquipamiento $detalle): bool => $detalle->item_equipamiento_id === $item->id && $detalle->vehiculo_id === $id);
+                $detalle = $conteo === null ? null : ($detallesPor[$conteo->id]["{$id}-{$item->id}"] ?? null);
                 $contado = $conteo !== null && $detalle !== null;
 
                 $ultimaBaja = $salen->where('tipo', TipoMovimientoEquipamiento::Baja)->max('created_at');

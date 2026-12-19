@@ -74,19 +74,24 @@ class GastosDelTicket
             ->with('usuario:id,name')
             ->latest('id')
             ->get()
-            ->groupBy(fn (HistorialCambio $movimiento): int => (int) $viaticos->firstWhere('id', $movimiento->modelo_id)?->vuelta_id);
+            ->groupBy(fn (HistorialCambio $movimiento): int => (int) $viaticos->find($movimiento->modelo_id)?->vuelta_id);
+
+        // Agrupados una sola vez: filtrarlos por cada ticket del tablero
+        // costaba más que todo lo demás junto.
+        $registradosPor = $registrados->groupBy('vuelta_id');
+        $viaticosPor = $viaticos->groupBy('vuelta_id');
 
         $gastos = [];
 
         foreach ($vueltas as $vuelta) {
-            $delTicket = $registrados->where('vuelta_id', $vuelta->id)->values();
+            $delTicket = $registradosPor->get($vuelta->id, new EloquentCollection)->values();
             $dotacion = $this->dotacion->de($vuelta, $delTicket);
 
             $gastos[$vuelta->id] = [
                 ...$dotacion,
                 ...$this->viaticos(
                     $dotacion['viaticos'],
-                    $viaticos->where('vuelta_id', $vuelta->id)->values(),
+                    $viaticosPor->get($vuelta->id, new EloquentCollection)->values(),
                     $movimientos->get($vuelta->id, collect()),
                 ),
                 'importe_registrado' => round((float) $delTicket->whereNull('anulado_at')->sum('importe'), 2),
