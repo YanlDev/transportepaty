@@ -36,6 +36,14 @@ return [
     ],
 
     /*
+    | Token con que el Monitor de Flota (otra aplicación) lee la API de solo
+    | lectura de routes/api.php. Vacío = API cerrada.
+    */
+    'monitor_flota' => [
+        'token' => env('MONITOR_FLOTA_TOKEN'),
+    ],
+
+    /*
     | Tracksolid / JIMI Open API (GPS de la flota).
     | base_url según tu región: open.10000track.com (global), hk-open / eu-open / us-open .tracksolidpro.com
     | account = tu cuenta Tracksolid; password = en texto plano (el cliente envía md5 en minúsculas).
