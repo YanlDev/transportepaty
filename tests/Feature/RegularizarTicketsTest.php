@@ -193,3 +193,32 @@ it('keeps the Chilca route for a unit that comes down from Pisco without reachin
     expect($ticket->rutas->pluck('nombre')->all())->toContain('Particular de Chilca a Juliaca')
         ->and($ticket->topeDe(SentidoTramo::Regreso))->toBe(180.0);
 });
+
+it('sends a private load to the city of Tacna by its own route, and adds the flour picked up in Ilo on the way back', function (): void {
+    guiaDe($this->tracto, '2026-11-07', TipoCarga::Concentrado, MINA, PLANTA_PISCO);
+    guiaDe($this->tracto, '2026-11-12', TipoCarga::Metalico, PLANTA_PISCO, CALLAO);
+    $aTacna = guiaDe($this->tracto, '2026-11-14', TipoCarga::Particular, CALLAO, 'CP PARACHICO AV LITORAL 306 - TACNA - TACNA - TACNA');
+    $harina = guiaDe($this->tracto, '2026-11-17', TipoCarga::Particular, 'MZ. 02 Z.I. BALNEARIOS DEL SUR LOTE 3 - ILO - ILO - MOQUEGUA', JULIACA);
+
+    artisan('transpaty:regularizar-tickets', ['--aplicar' => true])->assertSuccessful();
+
+    $ticket = Vuelta::query()->sole();
+
+    expect($ticket->rutas->where('sentido', SentidoTramo::Regreso)->pluck('nombre')->values()->all())->toBe(['Particular a Tacna', 'Ilo a Juliaca con harina'])
+        // 220 de Tacna por la tabla de tramos y 40 por la harina.
+        ->and($ticket->topeDe(SentidoTramo::Regreso))->toBe(260.0)
+        ->and($ticket->por_revisar)->toBeNull()
+        ->and($aTacna->fresh()->parada->fuera_de_programa)->toBeFalse()
+        ->and($harina->fresh()->parada->fuera_de_programa)->toBeFalse();
+});
+
+it('sends what goes up to the Pucamarca mine by the Pucamarca route, not the Tacna city one', function (): void {
+    guiaDe($this->tracto, '2026-11-07', TipoCarga::Concentrado, MINA, PLANTA_PISCO);
+    guiaDe($this->tracto, '2026-11-12', TipoCarga::Metalico, PLANTA_PISCO, CALLAO);
+    guiaDe($this->tracto, '2026-11-14', TipoCarga::Particular, CALLAO, 'CAR. TACNA ALTO PERU KM. 88.5 PARAJE PASO HUAYLIA SUR - PALCA - TACNA - TACNA');
+
+    artisan('transpaty:regularizar-tickets', ['--aplicar' => true])->assertSuccessful();
+
+    expect(Vuelta::query()->sole()->rutas->where('sentido', SentidoTramo::Regreso)->pluck('nombre')->values()->all())
+        ->toBe(['Materiales a Pucamarca (Tacna)']);
+});

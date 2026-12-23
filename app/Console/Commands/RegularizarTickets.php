@@ -481,7 +481,11 @@ class RegularizarTickets extends Command
             ZonaRuta::Arequipa => 'Particular a Arequipa',
             ZonaRuta::Cusco => 'Particular a Cusco',
             ZonaRuta::Moquegua => 'Particular a Moquegua – Ilo',
-            ZonaRuta::Tacna => 'Particular a Tacna (Pucamarca)',
+            // A la mina Pucamarca sube Minsur (y alguna particular, como SGS);
+            // a la ciudad de Tacna, la carga particular.
+            ZonaRuta::Tacna => $tipo($subida, TipoCarga::Materiales) || $this->vaAPucamarca($subida)
+                ? 'Materiales a Pucamarca (Tacna)'
+                : 'Particular a Tacna',
             default => null,
         };
         $principal = $nombre === null ? null : $this->ruta(SentidoTramo::Regreso, $nombre, $toneladas);
@@ -809,5 +813,16 @@ class RegularizarTickets extends Command
     private function sinGuion(string $placa): string
     {
         return mb_strtoupper(str_replace('-', '', $placa));
+    }
+
+    /**
+     * La mina Pucamarca está en la carretera Tacna – Alto Perú (km 88,
+     * paraje Paso Huaylia); la ciudad de Tacna, no.
+     */
+    private function vaAPucamarca(Viaje $guia): bool
+    {
+        $destino = mb_strtoupper((string) $guia->destino);
+
+        return str_contains($destino, 'PUCAMARCA') || str_contains($destino, 'ALTO PERU') || str_contains($destino, 'HUAYLIA');
     }
 }

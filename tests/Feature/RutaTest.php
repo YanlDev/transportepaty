@@ -166,7 +166,7 @@ it('is configured by whoever configures programming or fuel', function (): void 
         ->assertInertia(fn (Assert $page) => $page
             ->component('rutas/index')
             ->has('rutas', Ruta::query()->count())
-            ->where('rutas', fn ($rutas): bool => collect($rutas)->firstWhere('nombre', 'Particular a Tacna (Pucamarca)')['lineas'][0]['variante'] === 0
+            ->where('rutas', fn ($rutas): bool => collect($rutas)->firstWhere('nombre', 'Materiales a Pucamarca (Tacna)')['lineas'][0]['variante'] === 0
                 // Ransa va por tramos: sus variantes son las bandas de Lima → Mina en la tabla.
                 && collect($rutas)->firstWhere('nombre', 'Materiales a mina (Ransa)')['variantes'][0]['tope'] == 110));
 });
